@@ -201,6 +201,21 @@ describe('Hardware tool views (Compare, Combo, PerfPerPrice, Upgrade)', () => {
     expect(pppHtml).not.toContain('<table');
     expect(pppHtml).not.toContain('<ul');
     expect(pppHtml).not.toContain('<ol');
+    expect(pppHtml).toContain('PassMark gốc:');
+    expect(pppHtml).toContain('70.116');
+
+    const pppCpuEfficiencyHtml = renderAwardsCard('cpu', 35, {
+      id: 'cpu-amd-ryzen-9-7900', category: 'cpu', name: 'AMD Ryzen 9 7900', vendor: 'amd',
+      aibBrand: null, isLimitedEdition: false, priceVnd: 11_990_000, imageUrl: null,
+      score: { raw: 48008, normalized: 66.6 }, perfPerPrice: 5.55, perfPerWatt: 545.5,
+      specs: { ...EMPTY_PPP_SPECS, socket: 'AM5', coresTotal: 12, threadsTotal: 24, psuPowerW: 88, tdpW: 65, l3CacheMb: 64, boostClockGhz: 5.4 },
+      awards: [{ key: 'best_efficiency', metricValue: 545.5, metricDisplay: '545,5 PassMark/W' }],
+      awardCount: 1,
+    });
+    expect(pppCpuEfficiencyHtml).toContain('545,5 PassMark/W');
+    expect(pppCpuEfficiencyHtml).toContain('48.008 PassMark / 88 W PSU Max');
+    expect(pppCpuEfficiencyHtml).toContain('PassMark gốc:');
+    expect(pppCpuEfficiencyHtml).toContain('48.008');
 
     const pppGpuHtml = renderAwardsCard('gpu', 10, {
       id: 'gpu-asus-rtx-5080-noctua-oc-16gb', category: 'gpu', name: 'ASUS RTX 5080 Noctua OC 16GB',
@@ -214,6 +229,19 @@ describe('Hardware tool views (Compare, Combo, PerfPerPrice, Upgrade)', () => {
     expect(pppGpuHtml).toContain('GPU to nhất');
     expect(pppGpuHtml).toContain('385 mm (4,0 slot)');
     expect(pppGpuHtml).toContain('lucide-maximize-2');
+    expect(pppGpuHtml).toContain('PassMark gốc:');
+    expect(pppGpuHtml).toContain('31.800');
+
+    const pppGpuEfficiencyHtml = renderAwardsCard('gpu', 10, {
+      id: 'gpu-sapphire-rx-9060-xt', category: 'gpu', name: 'Sapphire Pulse RX 9060 XT',
+      vendor: 'amd', aibBrand: 'Sapphire', isLimitedEdition: false, priceVnd: 8_990_000, imageUrl: null,
+      score: { raw: 22400, normalized: 58.0 }, perfPerPrice: 6.45, perfPerWatt: 140.0,
+      specs: { ...EMPTY_PPP_SPECS, seriesName: 'AMD Radeon RX 9060 XT', vramGb: 16, tbpW: 160, lengthMm: 240, slotThickness: 2.2 },
+      awards: [{ key: 'best_efficiency', metricValue: 140.0, metricDisplay: '140,0 PassMark/W' }],
+      awardCount: 1,
+    });
+    expect(pppGpuEfficiencyHtml).toContain('140,0 PassMark/W');
+    expect(pppGpuEfficiencyHtml).toContain('22.400 PassMark / 160 W TBP');
   });
 
   it('renders UpgradeAdvisorView CPU groups, GPU AIB links, compare pairs, and missing-PassMark surface card', () => {

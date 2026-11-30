@@ -61,6 +61,10 @@ function formatVndCompact(priceVnd: number): string {
   return `${formatViDecimal(priceVnd, 0)} đ`;
 }
 
+function formatPerfPerWattDisplay(perfPerWatt: number): string {
+  return `${formatViDecimal(perfPerWatt, 1)} PassMark/W`;
+}
+
 function firstNonZero(diffs: readonly number[]): number {
   for (const diff of diffs) {
     if (diff !== 0) return diff;
@@ -197,7 +201,7 @@ export function buildCpuAwards(
       badge: (w) => ({
         key: 'best_efficiency',
         metricValue: w.perfPerWatt,
-        metricDisplay: `${formatViDecimal(w.perfPerWatt, 1)} điểm/W`,
+        metricDisplay: formatPerfPerWattDisplay(w.perfPerWatt),
       }),
     },
     {
@@ -359,7 +363,7 @@ export function buildGpuAwards(
       badge: (w) => ({
         key: 'best_efficiency',
         metricValue: w.perfPerWatt,
-        metricDisplay: `${formatViDecimal(w.perfPerWatt, 1)} điểm/W`,
+        metricDisplay: formatPerfPerWattDisplay(w.perfPerWatt),
       }),
     },
     {

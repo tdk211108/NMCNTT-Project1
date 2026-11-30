@@ -55,6 +55,11 @@ function AwardWinnerCard({
 }) {
   const isMulti = winner.awardCount > 1;
   const msgs = VI_MESSAGES.tools.perfPerPrice;
+  const efficiencyWatt = winner.category === 'cpu' ? winner.specs.psuPowerW : winner.specs.tbpW;
+  const efficiencyWattLabel =
+    winner.category === 'cpu'
+      ? VI_MESSAGES.tools.specs.psuMax
+      : VI_MESSAGES.tools.specs.tbp;
 
   return (
     <Card
@@ -138,6 +143,15 @@ function AwardWinnerCard({
                   </span>
                 </div>
                 <p className="text-xs text-ink-muted">{msgs.awardDescriptions[award.key]}</p>
+                {award.key === 'best_efficiency' && efficiencyWatt !== null ? (
+                  <p className="font-mono text-xs font-medium tabular-nums text-ink">
+                    {msgs.efficiencyFormula(
+                      formatNumberVi(winner.score.raw),
+                      efficiencyWatt,
+                      efficiencyWattLabel,
+                    )}
+                  </p>
+                ) : null}
               </div>
             );
           })}
@@ -194,6 +208,12 @@ function AwardWinnerCard({
               </div>
             </>
           )}
+          <div className="col-span-2">
+            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.rawPassmark}: </span>
+            <span className="font-semibold tabular-nums text-ink">
+              {formatNumberVi(winner.score.raw)}
+            </span>
+          </div>
         </div>
       </div>
 

@@ -198,7 +198,7 @@ export const VI_MESSAGES = {
       compare:
         'Cách đối chiếu: Bảng tự động tô nổi bật giá bán thấp nhất và các thông số định lượng chính (Điểm benchmark, Nhân/Luồng ở CPU; VRAM, Nhân xử lý, Bus bộ nhớ ở GPU), đồng thời bỏ tô nếu các mẫu bằng nhau. Kết quả chỉ mang tính chất tham khảo theo thông số niêm yết, không thay thế kiểm tra tương thích bo mạch chủ, RAM, tản nhiệt hay kích thước vỏ máy.',
       awards:
-        'Cách tính danh hiệu: Hiệu năng trên giá (P/P) bằng Điểm chuẩn hóa chia cho Giá bán tính theo triệu VND (làm tròn 2 chữ số thập phân); Hiệu suất điện năng (P/W) bằng Điểm PassMark gốc chia cho Công suất định mức (PSU Max của CPU hoặc TBP của GPU, làm tròn 1 chữ số thập phân). Danh hiệu chỉ xét trên các mẫu bán lẻ đang kinh doanh, gộp vào một thẻ nếu một sản phẩm dẫn đầu nhiều tiêu chí, chỉ mang tính chất tham khảo và không thay thế kiểm tra tương thích khi lắp máy.',
+        'Cách tính danh hiệu: Hiệu năng trên giá (P/P) bằng Điểm chuẩn hóa chia cho Giá bán tính theo triệu VND (làm tròn 2 chữ số thập phân); Hiệu suất điện năng (P/W, đơn vị PassMark/W) bằng Điểm PassMark gốc chia cho Công suất định mức (PSU Max của CPU hoặc TBP của GPU, làm tròn 1 chữ số thập phân). Danh hiệu chỉ xét trên các mẫu bán lẻ đang kinh doanh, gộp vào một thẻ nếu một sản phẩm dẫn đầu nhiều tiêu chí, chỉ mang tính chất tham khảo và không thay thế kiểm tra tương thích khi lắp máy.',
       psu:
         'Cách tính và phạm vi ước tính: Công suất ước tính bằng (Công suất đỉnh CPU + Công suất GPU + 100 W hệ thống nền) x 1,25 hệ số dự phòng, sau đó làm tròn lên bậc nguồn chuẩn gần nhất từ 450 W đến 1200 W. Kết quả chỉ mang tính chất tham khảo cho cấu hình đơn GPU phổ thông, chưa tính ép xung, nhiều ổ cứng, chuẩn đầu cấp nguồn hay kích thước khoang nguồn của vỏ máy.',
       combo:
@@ -258,7 +258,8 @@ export const VI_MESSAGES = {
       awardDescriptions: {
         strongest: 'Điểm benchmark PassMark dẫn đầu trong nhóm lọc.',
         best_value: 'Điểm chuẩn hóa trên mỗi triệu đồng cao nhất.',
-        best_efficiency: 'Tỷ lệ điểm PassMark trên mỗi Watt điện năng cao nhất.',
+        best_efficiency:
+          'Tỷ lệ điểm PassMark gốc trên mỗi Watt công suất định mức (PSU Max hoặc TBP) cao nhất.',
         lowest_power: 'Mức tiêu thụ điện năng định mức thấp nhất.',
         cheapest: 'Mức giá niêm yết dễ tiếp cận nhất trong phân khúc.',
         most_expensive: 'Mẫu cao cấp có giá trị niêm yết cao nhất.',
@@ -268,6 +269,8 @@ export const VI_MESSAGES = {
         most_compact: 'Chiều dài và độ dày khe cắm gọn gàng nhất cho case nhỏ.',
         largest_gpu: 'Kích thước tản nhiệt dài và dày bề thế nhất trong danh sách.',
       },
+      efficiencyFormula: (rawScoreText: string, watt: number, wattLabel: string) =>
+        `${rawScoreText} PassMark / ${watt} W ${wattLabel}`,
     },
     psu: {
       title: 'Ước tính công suất nguồn PSU',
@@ -352,6 +355,7 @@ export const VI_MESSAGES = {
       thickness: 'Độ dày',
       slotUnit: 'slot',
       passmarkPrefix: 'PassMark',
+      rawPassmark: 'PassMark gốc',
       scoreAndPerfPerPrice: (scoreText: string, pppText: string) =>
         `${scoreText} điểm (${pppText}/tr)`,
     },

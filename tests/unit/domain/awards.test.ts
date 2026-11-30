@@ -158,6 +158,7 @@ describe('domain/awards (CPU & GPU Hardware Awards)', () => {
       'most_expensive',
     ]);
     expect(winners[0].awards[0].metricDisplay).toBe('95,0 điểm');
+    expect(winners[0].awards[1].metricDisplay).toBe('420,0 PassMark/W');
 
     // cpu-a-tie beats cpu-b-tie & cpu-c-tie by id alphabetical tie-breaker on best_value & cheapest
     const tieWinner = winners.find((w) => w.id === 'cpu-a-tie');
@@ -305,5 +306,6 @@ describe('domain/awards (CPU & GPU Hardware Awards)', () => {
     // RX 9060 XT wins best_value (58 / 8.99 = 6.45) & best_efficiency (22400 / 160 = 140.0)
     const rx9060 = winners.find((w) => w.id === 'gpu-value-rx9060');
     expect(rx9060?.awards.map((a) => a.key)).toEqual(['best_value', 'best_efficiency']);
+    expect(rx9060?.awards[1].metricDisplay).toBe('140,0 PassMark/W');
   });
 });
