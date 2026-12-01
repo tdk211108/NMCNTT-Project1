@@ -1,69 +1,68 @@
-# CoreRaster — Đồ án 1 (Nhập môn CNTT, HCMUS)
+# CoreRaster
 
-> **Lưu ý / Notice:** Đây là sản phẩm **Đồ án 1 môn Nhập môn Công nghệ Thông tin** tại Trường Đại học Khoa học Tự nhiên, ĐHQG TP.HCM (HCMUS). Website chỉ phục vụ mục đích học tập và trình diễn, **không bán hàng thật** và **không phát sinh giao dịch hay chuyển khoản thật**.
+CoreRaster is an academic full-stack CPU and GPU hardware e-commerce storefront and diagnostic suite built for CS101 (Introduction to IT) at VNUHCM University of Science. The application operates as a non-commercial demonstration platform with simulated checkout and payment flows.
 
-## Tổng quan tính năng
+## Core Capabilities
 
-- **Storefront & Catalog:** Trang chủ Hero Showcase với 5 CPU và 5 GPU nổi bật, danh mục `/cpu` (88 mẫu Intel/AMD) và `/gpu` (21 dòng GPU / 232 biến thể AIB, gồm 45 biến thể Limited Edition, lọc tab *Tất cả GPU* & *Limited Edition*), tìm kiếm tức thì (`/search`), trang chi tiết sản phẩm (`/products/[id]`) kèm kính lúp ảnh sản phẩm. Khách đã nhận hàng có thể bình luận sản phẩm đã mua, quản trị viên có thể phản hồi.
-- **Công cụ phân tích phần cứng:**
-  - So sánh thông số & hiệu năng chuẩn hóa PassMark (`/compare`).
-  - Bảng xếp hạng Hiệu năng/Giá & Vinh danh phần cứng (Hardware Awards) (`/tools/perf-per-price`).
-  - Tính công suất nguồn PSU (`/tools/psu`) dùng chung dữ liệu bán lẻ + danh mục tham khảo đời cũ (37 CPU, 76 dòng GPU).
-  - Gợi ý Combo theo ngân sách (`/tools/combo`) & Tư vấn nâng cấp kèm cảnh báo tương thích (`/tools/upgrade`).
-- **Quản trị:** Dashboard doanh thu, quản lý danh mục và đơn hàng, cùng chức năng khôi phục dữ liệu mẫu.
-- **Giao diện mobile:** Thanh điều hướng dưới cùng hỗ trợ vùng an toàn, dock hỗ trợ và footer có khoảng đệm riêng.
-- **Giỏ hàng, Đặt hàng & Theo dõi đơn (Mô phỏng):**
-  - Tự động đồng bộ giá/trạng thái sản phẩm và hiển thị **Lưu ý kỹ thuật** trong `/cart` (PSU, nền tảng socket/RAM, xung đột nhiều CPU, kích thước GPU, cân bằng cặp CPU+GPU).
-  - Tài khoản khách hàng với Email OTP khi đăng ký/quên mật khẩu, đăng nhập Username/Password, Google PKCE OAuth2, Facebook OAuth2 (kèm xác thực Email OTP bổ sung khi thiếu email), trang hồ sơ `/profile`, và Admin Mode (`/admin*`).
-  - Checkout mô phỏng 3 phương thức (`COD`, `VietQR Demo`, `Thẻ mô phỏng`), bảng theo dõi 5 giai đoạn (`/orders/[orderId]`, chỉ quản trị viên có thể chuyển giai đoạn, hỗ trợ hủy đơn ở bước 0 `Đã đặt hàng`) và âm thanh UI SFX (`Web Audio API` + `/applepay.mp3` khi giao hàng thành công).
+| Area | Implemented Functionality |
+| :--- | :--- |
+| Storefront & Catalog | Hero showcase with 5 featured CPUs and 5 featured GPUs, `/cpu` (`88` retail models) and `/gpu` (`21` retail series, `232` AIB variants including `45` Limited Edition) catalogs with multi-facet filtering, instant `/search`, and zoomable `/products/[id]` detail pages |
+| Verified Buyer Comments | Delivered-order buyers can post comments and threaded 1-level replies on product detail pages with Verified Buyer and Admin badges |
+| Hardware Diagnostics | Side-by-side spec and PassMark comparator (`/compare`, prioritizing in-cart items at the top of dropdowns), Hardware Awards ranking (`/tools/perf-per-price`), PSU estimator (`/tools/psu` covering retail + `37` legacy CPUs and `76` legacy GPU series), Budget Combo Advisor (`/tools/combo`), and Upgrade Advisor (`/tools/upgrade`) |
+| Cart, Checkout & Orders | Server-priced cart (`/cart`) with live price/availability sync and technical advisories, authenticated simulated checkout (`/checkout`, COD / VietQR / simulated card), and a 5-stage order tracker (`/orders/[orderId]`) with stage-0 cancellation |
+| Accounts & Authentication | Username/password login, Email OTP registration and password recovery via Resend, Google PKCE OAuth2, Facebook OAuth2 with supplemental Email OTP, and `/profile` account management |
+| Admin Workspace | Monthly revenue dashboard (`/admin`) with daily revenue bar chart and top 5 best-sellers, full catalog/series/legacy CRUD with Supabase image upload, order stage progression, unmasked customer phone visibility, and one-click sample data reset |
+| Adaptive Chrome & Media | Dark ("Crimson Night") and Light ("Urban Daylight") dual theme with View Transitions ripple, Web Audio UI SFX, `9`-track background music bar (`/api/music`), WebGL2 navigation bar, and `360px` mobile drawers |
 
-## Công nghệ sử dụng
+## Tech Stack
 
-- **Framework:** Next.js 16 (App Router), React 19, TypeScript 6
-- **UI & Motion:** Tailwind CSS v4, `@base-ui/react`, `motion`, `lucide-react`, `react-hot-toast`
-- **Database & Storage:** PostgreSQL (Supabase + Drizzle ORM + `postgres` driver), Supabase Storage (`product-images`)
-- **State & Validation:** TanStack Query, Zustand, React Hook Form + Zod
-- **Kiểm thử:** 36 tệp kiểm thử Vitest (unit, coverage và integration trên Docker PostgreSQL 16) và Playwright (desktop và mobile 360 px).
+| Layer | Technologies |
+| :--- | :--- |
+| Framework & Language | Next.js `16.4.6` (App Router, Turbopack), React `19.3.1`, TypeScript `6.0.3` |
+| Styling & UI Motion | Tailwind CSS `4.3.5`, `@base-ui/react` `1.9.0`, `motion` `14.14.0`, `lucide-react` `1.77.0`, `react-hot-toast` `2.6.1`, Web Audio API, WebGL2 & HTML5 Canvas |
+| Client State & Forms | TanStack Query `5.107.1`, Zustand `5.1.0`, React Hook Form `7.92.0`, Zod `4.6.7`, `qrcode` `1.5.4` |
+| Backend & Security | `50` Node.js Route Handlers under `src/app/api/`, `jose` `6.2.17` HTTP-only JWT sessions, scrypt password hashing, Resend HTTP API, Google/Facebook OAuth2 |
+| Database & Storage | PostgreSQL (Supabase + Supavisor `:6543`) with `postgres` `4.1.1`, Drizzle ORM `0.45.4`, Row-Level Security across all tables, Supabase Storage (`product-images`) via `@supabase/supabase-js` `2.119.0` |
+| Testing & Tooling | Vitest `5.1.0` & `@vitest/coverage-v8` (`100%` coverage enforced on `src/server/domain/`), Playwright `1.65.1` (Edge `desktop` `1280x800` & `mobile-360`), ESLint `10.15.0`, Drizzle Kit `0.31.11` |
 
-## Chạy dự án trên máy cục bộ
+## Repository Layout
 
-### 1. Cài đặt phụ thuộc & cấu hình môi trường
+| Path | Responsibility |
+| :--- | :--- |
+| `src/app/` | `26` App Router pages (`page.tsx`) and `50` API Route Handlers (`route.ts`) |
+| `src/features/` | Business modules (`home`, `catalog`, `search`, `product-detail`, `compare`, `perf-per-price`, `psu`, `combo`, `upgrade`, `cart`, `checkout`, `orders`, `profile`, `auth`, `admin`, `layout`) pairing controller hooks with presentational views |
+| `src/components/ui/` | Shared Neo-Brutalist UI primitives (`Button`, `ButtonLink`, `SearchableSelect`, `Modal`, `AlertDialog`, `Toast`, `ProductImage`, `UserAvatar`) |
+| `src/server/` | Server-only modules (`domain/`, `services/`, `db/`, `auth/`, `security/`, `storage/`, `email/`, `address/`, `payments/`, `http/`) |
+| `src/shared/` | Shared constants, Zod schemas, TypeScript DTOs, centralized Vietnamese copy (`messages/vi.ts`), and `testids.ts` |
+| `drizzle/` | SQL migrations (`0000` through `0010`) including views, immutability triggers, and RLS |
+| `data/seed/` | Source Excel workbooks and `320` product `.webp`/`.png`/`.jpg` assets |
+| `scripts/` | Database seed, catalog sync, image upload, admin password hashing, and administrative unit vendoring scripts |
+| `tests/` | `36` Vitest unit and Postgres 16 service integration suites (`166` tests) plus `9` Playwright E2E specs (`23` tests) |
+
+## Local Setup
+
+Install dependencies, configure environment variables from [`.env.example`](.env.example), apply migrations, upload sample images if using Supabase Storage, seed the database, and start the development server:
 
 ```bash
 npm install
 cp .env.example .env
-```
-
-Điền đầy đủ giá trị trong `.env` (tham khảo chú thích trong [.env.example](.env.example)), giữ dữ liệu Excel/ảnh mẫu trong [`data/seed/`](data/seed/), và đảm bảo đã chạy migration/seed lên PostgreSQL:
-
-```bash
 npm run db:migrate
+npm run storage:seed
 npm run db:seed
-```
-
-## Cấu trúc mã nguồn chính
-
-- `data/seed/`: Bộ dữ liệu Excel nguồn (`hardware_seed_data.xlsx`, `legacy_seed_data.xlsx`) và `320` ảnh sản phẩm gốc (`data/seed/images/`).
-- `src/app/`: Next.js App Router và 50 mô-đun Route Handler, gồm `/api/admin/dashboard`, `/api/products/[id]/comments/**`, `/api/tools/combo`, `/api/tools/upgrade` và `/api/music`.
-- `src/features/`: Các module theo nghiệp vụ (`home`, `catalog`, `compare`, `search`, `cart`, `checkout`, `orders`, `admin`, `layout/components/*`, `tools/*`).
-- `src/server/`: Tầng server (`server-only`) gồm `domain/`, `services/`, `db/`, `auth/`, `storage/`, `http/`.
-- `tests/`: Unit & Docker PostgreSQL integration tests (`auth/`, `client/`, `domain/`, `infra/`, `services/`).
-
-### 2. Chạy ứng dụng
-
-```bash
 npm run dev
 ```
 
-Mở [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000) once the server starts.
 
-### 3. Kiểm tra chất lượng mã nguồn & build
+## Available Scripts
 
-```bash
-npm run typecheck
-npm run lint
-npm run test:coverage
-npm run build
-```
-
-> **Ghi chú:** Bộ integration test (`npm run test:coverage`) chạy trên Docker PostgreSQL local (`techcore-test-db`, cổng `5433`, DB `techcore_test`).
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Next.js development server |
+| `npm run build` / `npm run start` | Build and serve production bundle |
+| `npm run typecheck` | Run `tsc --noEmit` across the repository |
+| `npm run lint` | Run ESLint layer-boundary and copy guardrail checks |
+| `npm run test:coverage` | Run `36` Vitest suites (`166` tests, requires local Docker PostgreSQL 16 on port `5433`) with `100%` domain coverage enforcement |
+| `npm run e2e` / `npm run e2e:smoke` | Run `23` Playwright tests across desktop and `360px` mobile viewports |
+| `npm run db:migrate` / `npm run db:seed` / `npm run db:sync` | Apply Drizzle migrations, seed initial hardware data, or sync workbook updates |
+| `npm run admin:hash` | Generate a scrypt `ADMIN_PASSWORD` hash formatted for `.env` |
