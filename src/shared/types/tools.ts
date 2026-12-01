@@ -78,7 +78,6 @@ export interface HardwareAwardSpecs {
   psuPowerW: number | null;
   tdpW: number | null;
   l3CacheMb: number | null;
-  boostClockGhz: number | null;
   seriesName: string | null;
   vramGb: number | null;
   tbpW: number | null;

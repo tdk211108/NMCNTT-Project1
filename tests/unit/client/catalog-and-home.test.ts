@@ -13,6 +13,7 @@ import {
   resolvePriceSliderRange,
 } from '@/features/catalog/useCatalogController';
 import { HomeView } from '@/features/home/components/HomeView';
+import { ProductCommentsSection } from '@/features/product-detail/components/ProductCommentsSection';
 import { ProductDetailView } from '@/features/product-detail/components/ProductDetailView';
 import { SearchResultsView } from '@/features/search/components/SearchResultsView';
 import { paginateItems } from '@/lib/pagination';
@@ -214,6 +215,61 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
           onCompare: vi.fn(),
           onCalculatePsu: vi.fn(),
         },
+        commentsSlot: createElement(ProductCommentsSection, {
+          state: {
+            items: [
+              {
+                id: 'c-1',
+                productId: SAMPLE_CARD.id,
+                parentId: null,
+                authorName: 'Nguyễn Minh An',
+                authorAvatarUrl: 'https://example.com/avatar.png',
+                isAdmin: false,
+                content: 'Chạy mát và ổn định.',
+                createdAt: '2026-11-30T10:00:00Z',
+                canDelete: true,
+                replies: [
+                  {
+                    id: 'r-1',
+                    productId: SAMPLE_CARD.id,
+                    parentId: 'c-1',
+                    authorName: 'Quản trị viên',
+                    authorAvatarUrl: null,
+                    isAdmin: true,
+                    content: 'Cảm ơn bạn đã ủng hộ CoreRaster.',
+                    createdAt: '2026-11-30T10:05:00Z',
+                    canDelete: false,
+                  },
+                ],
+              },
+            ],
+            total: 2,
+            eligibility: 'eligible',
+            isLoading: false,
+            errorMessage: null,
+            content: '',
+            formError: null,
+            isSubmitting: false,
+            replyingTo: { threadId: 'c-1', targetId: 'c-1', authorName: 'Nguyễn Minh An' },
+            replyContent: '',
+            replyError: null,
+            isSubmittingReply: false,
+            pendingDeleteId: null,
+            isDeleting: false,
+          },
+          actions: {
+            onChangeContent: vi.fn(),
+            onSubmit: vi.fn(),
+            onStartReply: vi.fn(),
+            onCancelReply: vi.fn(),
+            onChangeReplyContent: vi.fn(),
+            onSubmitReply: vi.fn(),
+            onOpenLogin: vi.fn(),
+            onRequestDelete: vi.fn(),
+            onCancelDelete: vi.fn(),
+            onConfirmDelete: vi.fn(),
+          },
+        }),
       }),
     );
     expect(detailHtml).toContain('zoom-frame-cursor');
@@ -223,6 +279,60 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
     expect(detailHtml).toContain(
       `href="/tools/upgrade?category=cpu&amp;current=${encodeURIComponent(`store:${SAMPLE_CARD.id}`)}"`,
     );
+    expect(detailHtml).toContain('data-testid="detail-comments-section"');
+    expect(detailHtml).not.toContain('detail-comment-rating');
+    expect(detailHtml).not.toContain('trên 5 sao');
+    expect(detailHtml).toContain('data-testid="detail-comment-input"');
+    expect(detailHtml).toContain('data-testid="detail-comment-item-c-1"');
+    expect(detailHtml).toContain('data-testid="detail-comment-avatar-c-1"');
+    expect(detailHtml).toContain('src="https://example.com/avatar.png"');
+    expect(detailHtml).toContain('data-testid="detail-comment-replies-c-1"');
+    expect(detailHtml).toContain('data-testid="detail-comment-item-r-1"');
+    expect(detailHtml).toContain('data-testid="detail-comment-avatar-r-1"');
+    expect(detailHtml).toContain('Quản trị viên');
+    expect(detailHtml).toContain('data-testid="detail-comment-reply-trigger-c-1"');
+    expect(detailHtml).toContain('data-testid="detail-comment-reply-input-c-1"');
+    expect(detailHtml).toContain('data-testid="detail-comment-delete-c-1"');
+    expect(detailHtml).not.toContain('data-testid="detail-comment-delete-r-1"');
+    expect(detailHtml).not.toContain('<ul');
+    expect(detailHtml).not.toContain('<ol');
+
+    const guestCommentsHtml = renderToStaticMarkup(
+      createElement(ProductCommentsSection, {
+        state: {
+          items: [],
+          total: 0,
+          eligibility: 'login_required',
+          isLoading: false,
+          errorMessage: null,
+          content: '',
+          formError: null,
+          isSubmitting: false,
+          replyingTo: null,
+          replyContent: '',
+          replyError: null,
+          isSubmittingReply: false,
+          pendingDeleteId: null,
+          isDeleting: false,
+        },
+        actions: {
+          onChangeContent: vi.fn(),
+          onSubmit: vi.fn(),
+          onStartReply: vi.fn(),
+          onCancelReply: vi.fn(),
+          onChangeReplyContent: vi.fn(),
+          onSubmitReply: vi.fn(),
+          onOpenLogin: vi.fn(),
+          onRequestDelete: vi.fn(),
+          onCancelDelete: vi.fn(),
+          onConfirmDelete: vi.fn(),
+        },
+      }),
+    );
+    expect(guestCommentsHtml).toContain('data-testid="detail-comment-login"');
+    expect(guestCommentsHtml).toContain('data-testid="detail-comment-empty"');
+    expect(guestCommentsHtml).not.toContain('<ul');
+    expect(guestCommentsHtml).not.toContain('<ol');
 
     const homeHtml = renderToStaticMarkup(
       createElement(HomeView, {
@@ -237,7 +347,10 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
         },
       }),
     );
-    expect(homeHtml).toContain('data-testid="home-tool-combo"');
+    expect(homeHtml).toMatch(/<a [^>]*data-testid="home-hero-scroll-cta"[^>]*href="#featured-cpu"/);
+    expect(homeHtml).toMatch(/<a [^>]*data-testid="home-tool-combo"[^>]*href="\/tools\/combo"/);
+    expect(homeHtml).toMatch(/<a [^>]*data-testid="home-browse-cpu"[^>]*href="\/cpu"/);
+    expect(homeHtml).toMatch(/<a [^>]*data-testid="home-browse-gpu"[^>]*href="\/gpu"/);
     expect(homeHtml).toContain('data-testid="home-tool-upgrade"');
     expect(homeHtml).toContain('TOOL // 04');
     expect(homeHtml).not.toContain('TOOL // 05');
@@ -247,7 +360,6 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
     expect(homeHtml).toContain('bi-gpu-card');
     expect(homeHtml).toContain('Raw Compute.');
     expect(homeHtml).toContain('hero-dark-stage');
-    expect(homeHtml).toContain('hero-video-mask');
     expect(homeHtml).toContain('hero-video-fade');
     expect(homeHtml).toContain('inset-0 z-0 h-full w-full');
     expect(homeHtml).not.toContain('md:w-[82%]');

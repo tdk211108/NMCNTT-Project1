@@ -84,7 +84,7 @@ export function ToastContainer() {
       <Toaster
         position="top-right"
         gutter={10}
-        containerStyle={{ top: 16, right: 16, zIndex: 50 }}
+        containerStyle={{ top: 76, right: 16, zIndex: 50 }}
       />
     </div>
   );

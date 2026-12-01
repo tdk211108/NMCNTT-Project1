@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { OAUTH_TX_COOKIE } from '@/shared/constants';
 import { oauthProviderSchema } from '@/shared/schemas';
+import type { SessionUser } from '@/shared/types';
 import {
   buildOAuthCallbackUrl,
   clearFacebookPendingCookie,
@@ -26,6 +27,14 @@ function redirectWithClearedTx(url: URL): NextResponse {
     headers: { 'Cache-Control': 'no-store' },
   });
   clearOAuthTxCookie(response);
+  return response;
+}
+
+async function completeLogin(user: SessionUser, target: URL): Promise<NextResponse> {
+  const sessionToken = await signSessionToken(user);
+  const response = redirectWithClearedTx(target);
+  setSessionCookie(response, sessionToken, user.role);
+  clearFacebookPendingCookie(response);
   return response;
 }
 
@@ -70,37 +79,21 @@ export async function GET(
 
   try {
     const redirectUri = buildOAuthCallbackUrl(request, provider);
-    const profile =
-      provider === 'google'
-        ? await exchangeGoogleCode({
-            code,
-            redirectUri,
-            codeVerifier: tx.codeVerifier ?? '',
-            credentials,
-          })
-        : await exchangeFacebookCode({
-            code,
-            redirectUri,
-            credentials,
-          });
-
     if (provider === 'google') {
+      const profile = await exchangeGoogleCode({
+        code,
+        redirectUri,
+        codeVerifier: tx.codeVerifier ?? '',
+        credentials,
+      });
       const user = await upsertOAuthUser(profile);
-      const sessionToken = await signSessionToken(user);
-
-      const response = redirectWithClearedTx(new URL(tx.next, origin));
-      setSessionCookie(response, sessionToken, user.role);
-      clearFacebookPendingCookie(response);
-      return response;
+      return await completeLogin(user, new URL(tx.next, origin));
     }
 
+    const profile = await exchangeFacebookCode({ code, redirectUri, credentials });
     const resolution = await resolveFacebookOAuthLogin(profile);
     if (resolution.status === 'authenticated') {
-      const sessionToken = await signSessionToken(resolution.user);
-      const response = redirectWithClearedTx(new URL(tx.next, origin));
-      setSessionCookie(response, sessionToken, resolution.user.role);
-      clearFacebookPendingCookie(response);
-      return response;
+      return await completeLogin(resolution.user, new URL(tx.next, origin));
     }
 
     const pendingToken = await signFacebookPendingToken({

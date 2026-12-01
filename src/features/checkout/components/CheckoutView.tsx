@@ -3,9 +3,9 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Badge, Card } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { EmptyState, Spinner } from '@/components/ui/Feedback';
+import { Spinner } from '@/components/ui/Feedback';
 import { Input } from '@/components/ui/Input';
 import { ProductImage } from '@/components/ui/ProductImage';
 import { SearchableSelect, type SearchableSelectGroup } from '@/components/ui/SearchableSelect';
@@ -16,6 +16,7 @@ import { paymentMethodSchema } from '@/shared/schemas';
 import { TEST_IDS } from '@/shared/testids';
 import type { AddressOption } from '@/shared/types';
 import type { useCheckoutController } from '../useCheckoutController';
+import { CheckoutAuthGate, OrderTotalsRows } from './CheckoutSummaryParts';
 import { ReviewModal } from './ReviewModal';
 
 export type CheckoutViewProps = ReturnType<typeof useCheckoutController>;
@@ -52,30 +53,7 @@ function CheckoutSummaryDetails({
           </div>
         ))}
       </div>
-      <div className="flex justify-between text-sm">
-        <span className="text-ink-muted">{VI_MESSAGES.cart.subtotal}</span>
-        <span className="font-mono font-medium tabular-nums text-ink">
-          {formatVnd(quote.subtotalVnd)}
-        </span>
-      </div>
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-ink-muted">{VI_MESSAGES.cart.shippingFee}</span>
-        <span className="font-mono font-medium tabular-nums text-ink">
-          {quote.freeShipping ? (
-            <Badge variant="success">{VI_MESSAGES.common.freeShippingLabel}</Badge>
-          ) : (
-            formatVnd(quote.shippingFeeVnd)
-          )}
-        </span>
-      </div>
-      {showTotal ? (
-        <div className="flex justify-between border-t-2 border-border pt-3 text-base font-bold">
-          <span className="text-ink">{VI_MESSAGES.cart.total}</span>
-          <span className="font-mono tabular-nums text-accent-ink">
-            {formatVnd(quote.totalVnd)}
-          </span>
-        </div>
-      ) : null}
+      <OrderTotalsRows variant={showTotal ? 'checkout' : 'checkout-mobile'} totals={quote} />
     </>
   );
 }
@@ -107,22 +85,7 @@ export function CheckoutView({ state, actions }: CheckoutViewProps) {
   }
 
   if (!state.isAuthenticated) {
-    return (
-      <EmptyState
-        testId={TEST_IDS.orders.checkoutAuthGate}
-        title={VI_MESSAGES.orders.checkoutAuthTitle}
-        description={VI_MESSAGES.orders.checkoutAuthDesc}
-        action={
-          <Button
-            variant="primary"
-            data-testid={TEST_IDS.orders.checkoutAuthLogin}
-            onClick={actions.onRequestLogin}
-          >
-            {VI_MESSAGES.orders.checkoutAuthButton}
-          </Button>
-        }
-      />
-    );
+    return <CheckoutAuthGate onRequestLogin={actions.onRequestLogin} />;
   }
 
   const { form } = state;
@@ -313,10 +276,8 @@ export function CheckoutView({ state, actions }: CheckoutViewProps) {
 
       <OrderStatusModal
         placedOrder={state.placedOrderModal.placedOrder}
-        isAdvancing={state.placedOrderModal.isAdvancing}
         isCancelling={state.placedOrderModal.isCancelling}
         onCopyOrderId={actions.placedOrderActions.onCopyOrderId}
-        onAdvanceStage={actions.placedOrderActions.onAdvanceStage}
         onCancelOrder={actions.placedOrderActions.onCancelOrder}
         onContinueShopping={actions.placedOrderActions.onContinueShopping}
         onViewMyOrders={actions.placedOrderActions.onViewMyOrders}

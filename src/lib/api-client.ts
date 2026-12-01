@@ -54,6 +54,7 @@ const DEFAULT_API_TIMEOUT_MS = 15_000;
 export async function apiFetch<T>(
   input: string,
   init: Omit<RequestInit, 'body'> & { json?: unknown; body?: BodyInit | null } = {},
+  mode: 'request' | 'upload' = 'request',
 ): Promise<T> {
   const headers = new Headers(init.headers);
   let body = init.body;
@@ -63,7 +64,8 @@ export async function apiFetch<T>(
     body = JSON.stringify(init.json);
   }
 
-  const signal = init.signal ?? AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS);
+  const isUpload = mode === 'upload';
+  const signal = isUpload ? undefined : (init.signal ?? AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS));
   let response: Response;
   try {
     response = await fetch(input, {
@@ -75,6 +77,7 @@ export async function apiFetch<T>(
     });
   } catch (error) {
     if (
+      !isUpload &&
       error instanceof Error &&
       (error.name === 'TimeoutError' || (!init.signal && error.name === 'AbortError'))
     ) {
@@ -85,6 +88,10 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     throw await parseErrorResponse(response);
+  }
+
+  if (isUpload) {
+    return (await response.json()) as T;
   }
 
   if (response.status === 204) {
@@ -103,15 +110,5 @@ export async function apiUpload<T>(url: string, file: File): Promise<T> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await fetch(url, {
-    method: 'POST',
-    body: formData,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
-
-  return (await response.json()) as T;
+  return apiFetch<T>(url, { method: 'POST', body: formData }, 'upload');
 }

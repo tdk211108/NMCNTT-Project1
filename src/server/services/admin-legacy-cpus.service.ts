@@ -104,7 +104,7 @@ export async function updateAdminLegacyCpu(
 
       const nextName = patch.name ?? existing.name;
       if (patch.name !== undefined) {
-        await assertCpuNameUniqueAcrossRetailAndLegacy(tx, nextName, undefined, legacyId);
+        await assertCpuNameUniqueAcrossRetailAndLegacy(tx, nextName, legacyId);
       }
 
       const nextCores = patch.coresTotal !== undefined ? patch.coresTotal : existing.coresTotal;

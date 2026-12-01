@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useCartStore } from '@/features/cart/store';
 import { ApiClientError, apiFetch } from '@/lib/api-client';
 import { VI_MESSAGES } from '@/shared/messages/vi';
@@ -13,6 +13,7 @@ import type {
   ProductCard,
   ProductListResponse,
 } from '@/shared/types';
+import { getCartProductIdsNewestFirst } from './compare-select-options';
 
 export type CompareSlots = [string | null, string | null, string | null];
 
@@ -61,6 +62,12 @@ function resolveCompareErrorMessage(error: unknown): string {
 export function useComparePageController(rawIds: string) {
   const router = useRouter();
   const addToCart = useCartStore((s) => s.addItem);
+  const cartItems = useCartStore((s) => s.items);
+  const cartHydrated = useCartStore((s) => s.hasHydrated);
+  const cartProductIds = useMemo(
+    () => (cartHydrated ? getCartProductIdsNewestFirst(cartItems) : []),
+    [cartHydrated, cartItems],
+  );
   const [syncedRawIds, setSyncedRawIds] = useState(rawIds);
   const initialParsed = parseCompareSlots(rawIds);
   const [slots, setSlots] = useState<CompareSlots>(initialParsed.slots);
@@ -145,6 +152,7 @@ export function useComparePageController(rawIds: string) {
       selectedProducts,
       showThirdColumn,
       lockedCategory,
+      cartProductIds,
       cpus,
       gpus,
       isLoadingCatalog: catalogQuery.isLoading,

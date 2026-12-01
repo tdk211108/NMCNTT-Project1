@@ -1,13 +1,8 @@
 import { NextResponse } from 'next/server';
-import {
-  adminCpuPatchSchema,
-  adminGpuVariantPatchSchema,
-  productIdSchema,
-} from '@/shared/schemas';
+import { productIdSchema } from '@/shared/schemas';
 import { AppError } from '@/server/http/errors';
 import { jsonWithHeaders, parseJsonBody, withHandler } from '@/server/http/handler';
 import {
-  getAdminProductCategory,
   softDeleteAdminProduct,
   updateAdminProduct,
 } from '@/server/services/admin-products.service';
@@ -24,14 +19,12 @@ export const PATCH = withHandler<{ params: Promise<{ id: string }> }>(
       throw new AppError('NOT_FOUND');
     }
 
-    const category = await getAdminProductCategory(validId.data);
-    const body = await parseJsonBody(request);
-    const patch =
-      category === 'cpu'
-        ? adminCpuPatchSchema.parse(body)
-        : adminGpuVariantPatchSchema.parse(body);
-
-    const updated = await updateAdminProduct(validId.data, patch);
+    // Capture body errors before opening a transaction and prioritize product existence.
+    const readPatch = await parseJsonBody(request).then(
+      (body) => () => body,
+      (error: unknown) => () => { throw error; },
+    );
+    const updated = await updateAdminProduct(validId.data, readPatch);
     return jsonWithHeaders(updated);
   },
 );

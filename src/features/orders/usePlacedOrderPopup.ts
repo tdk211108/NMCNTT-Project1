@@ -4,11 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { showToast } from '@/components/ui/toast-store';
-import { preloadOrderDeliveredSfx } from '@/lib/ui-sound';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { OrderWithToken } from '@/shared/types';
 import { saveOrderToken } from './order-tokens';
-import { useAdvanceOrderStage } from './useAdvanceOrderStage';
 import { useCancelOrder } from './useCancelOrder';
 
 /**
@@ -21,15 +19,6 @@ export function usePlacedOrderPopup() {
   const [placedOrder, setPlacedOrder] = useState<OrderWithToken | null>(null);
   const [hasCompletedOrder, setHasCompletedOrder] = useState(false);
 
-  const { isAdvancing, advanceStage } = useAdvanceOrderStage({
-    activeBoard: placedOrder?.order ?? null,
-    onBoardUpdated: (orderId, board) => {
-      setPlacedOrder((prev) =>
-        prev && prev.order.orderId === orderId ? { ...prev, order: board } : prev,
-      );
-    },
-  });
-
   const { isCancelling, cancelOrder } = useCancelOrder({
     onBoardUpdated: (orderId, board) => {
       setPlacedOrder((prev) =>
@@ -40,9 +29,6 @@ export function usePlacedOrderPopup() {
 
   const openPlacedOrder = useCallback(
     (res: OrderWithToken) => {
-      if (!res.order.isCompleted) {
-        preloadOrderDeliveredSfx();
-      }
       saveOrderToken(res.order.orderId, res.accessToken);
       queryClient.setQueryData(['orders', 'board', res.order.orderId, res.accessToken], res.order);
       setHasCompletedOrder(true);
@@ -54,15 +40,6 @@ export function usePlacedOrderPopup() {
   const onCopyOrderId = useCallback(() => {
     showToast(VI_MESSAGES.orders.copiedOrderId, 'success');
   }, []);
-
-  const onAdvanceStage = useCallback(() => {
-    if (!placedOrder) return;
-    advanceStage(
-      placedOrder.order,
-      placedOrder.accessToken,
-      ['orders', 'board', placedOrder.order.orderId, placedOrder.accessToken],
-    );
-  }, [placedOrder, advanceStage]);
 
   const onCancelOrder = useCallback(() => {
     if (!placedOrder) return Promise.resolve();
@@ -100,13 +77,11 @@ export function usePlacedOrderPopup() {
     state: {
       placedOrder,
       hasCompletedOrder,
-      isAdvancing,
       isCancelling,
     },
     actions: {
       openPlacedOrder,
       onCopyOrderId,
-      onAdvanceStage,
       onCancelOrder,
       onContinueShopping,
       onViewMyOrders,

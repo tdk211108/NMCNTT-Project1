@@ -9,8 +9,8 @@ export const GET = withHandler<{ params: Promise<{ orderId: string }> }>(
   {},
   async (request, context) => {
     const { orderId } = await context.params;
-    await requireOrderViewer(request, orderId);
-    const board = await getOrderBoardForCustomer(orderId);
+    const viewer = await requireOrderViewer(request, orderId);
+    const board = await getOrderBoardForCustomer(orderId, { maskCustomerPhone: viewer !== 'admin' });
     return jsonWithHeaders(board);
   },
 );

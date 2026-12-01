@@ -1,12 +1,11 @@
 'use client';
 
 import { ChevronDown, Gauge, Scale, TrendingUp } from 'lucide-react';
-import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AnimatedCartButton } from '@/components/ui/AnimatedCartButton';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ProductImage, ZoomableImageFrame } from '@/components/ui/ProductImage';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
@@ -15,9 +14,11 @@ import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { useProductDetailController } from '../useProductDetailController';
 
-export type ProductDetailViewProps = ReturnType<typeof useProductDetailController>;
+export type ProductDetailViewProps = ReturnType<typeof useProductDetailController> & {
+  commentsSlot?: ReactNode;
+};
 
-export function ProductDetailView({ state, actions }: ProductDetailViewProps) {
+export function ProductDetailView({ state, actions, commentsSlot }: ProductDetailViewProps) {
   const [expandedSpecGroups, setExpandedSpecGroups] = useState<Record<string, boolean>>({});
 
   if (state.isLoading) {
@@ -29,9 +30,9 @@ export function ProductDetailView({ state, actions }: ProductDetailViewProps) {
       <EmptyState
         title={state.errorMessage ?? VI_MESSAGES.catalog.productNotFound}
         action={
-          <Link href="/cpu">
-            <Button variant="secondary">{VI_MESSAGES.common.backToStore}</Button>
-          </Link>
+          <ButtonLink href="/cpu" variant="secondary">
+            {VI_MESSAGES.common.backToStore}
+          </ButtonLink>
         }
       />
     );
@@ -154,12 +155,15 @@ export function ProductDetailView({ state, actions }: ProductDetailViewProps) {
             </div>
 
             {upgradeHref ? (
-              <Link href={upgradeHref} data-testid={TEST_IDS.detail.upgradeAdvisorLink}>
-                <Button variant="outline" className="w-full">
-                  <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{VI_MESSAGES.catalog.upgradeFromThisModel}</span>
-                </Button>
-              </Link>
+              <ButtonLink
+                href={upgradeHref}
+                data-testid={TEST_IDS.detail.upgradeAdvisorLink}
+                variant="outline"
+                className="w-full"
+              >
+                <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{VI_MESSAGES.catalog.upgradeFromThisModel}</span>
+              </ButtonLink>
             ) : null}
           </div>
         </div>
@@ -230,6 +234,8 @@ export function ProductDetailView({ state, actions }: ProductDetailViewProps) {
           );
         })}
       </div>
+
+      {commentsSlot}
 
       {/* Sticky mobile bottom purchase bar */}
       <div

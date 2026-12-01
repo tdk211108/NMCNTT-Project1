@@ -15,7 +15,6 @@ import { createOptimisticDeliveredBoard, invalidateOrderLists } from './optimist
 
 interface AdvanceStageVariables {
   orderId: string;
-  accessToken: string | null | undefined;
   expectedStage: number;
   previousBoard: OrderBoard;
   optimisticDelivered: boolean;
@@ -24,17 +23,14 @@ interface AdvanceStageVariables {
 
 export interface UseAdvanceOrderStageOptions {
   activeBoard: OrderBoard | null | undefined;
-  onBoardUpdated?: (orderId: string, board: OrderBoard) => void;
-  onUnauthorized?: (orderId: string) => void;
+  onUnauthorized?: () => void;
 }
 
 /**
- * Shared mutation + optimistic delivery state + SFX lifecycle for advancing an OrderBoard
- * across both the placed-order popup and the standalone order tracking board.
+ * Advances the order for an admin and plays delivery audio when the order completes.
  */
 export function useAdvanceOrderStage({
   activeBoard,
-  onBoardUpdated,
   onUnauthorized,
 }: UseAdvanceOrderStageOptions) {
   const queryClient = useQueryClient();
@@ -45,17 +41,15 @@ export function useAdvanceOrderStage({
     }
   }, [activeBoard]);
 
-  const mutation = useMutation({
-    mutationFn: ({ orderId, accessToken, expectedStage }: AdvanceStageVariables) =>
+  const { isPending, mutate } = useMutation({
+    mutationFn: ({ orderId, expectedStage }: AdvanceStageVariables) =>
       apiFetch<OrderBoard>(`/api/orders/${encodeURIComponent(orderId)}/advance`, {
         method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         json: { expectedStage },
       }),
     onSuccess: (updatedBoard, vars) => {
       queryClient.setQueryData(vars.targetQueryKey, updatedBoard);
       invalidateOrderLists(queryClient);
-      onBoardUpdated?.(vars.orderId, updatedBoard);
       if (
         !vars.optimisticDelivered &&
         shouldTriggerOrderDeliveredSfx(vars.expectedStage, updatedBoard)
@@ -69,7 +63,6 @@ export function useAdvanceOrderStage({
           const freshBoard = err.details?.order as OrderBoard | undefined;
           if (freshBoard) {
             queryClient.setQueryData(vars.targetQueryKey, freshBoard);
-            onBoardUpdated?.(vars.orderId, freshBoard);
             if (
               err.code === 'STALE_STAGE' &&
               !vars.optimisticDelivered &&
@@ -90,15 +83,13 @@ export function useAdvanceOrderStage({
         if (err.code === 'UNAUTHORIZED' && onUnauthorized) {
           if (vars.optimisticDelivered) {
             queryClient.setQueryData(vars.targetQueryKey, vars.previousBoard);
-            onBoardUpdated?.(vars.orderId, vars.previousBoard);
           }
-          onUnauthorized(vars.orderId);
+          onUnauthorized();
           return;
         }
       }
       if (vars.optimisticDelivered) {
         queryClient.setQueryData(vars.targetQueryKey, vars.previousBoard);
-        onBoardUpdated?.(vars.orderId, vars.previousBoard);
       }
       showToast(
         err instanceof Error ? err.message : VI_MESSAGES.common.unexpectedError,
@@ -110,31 +101,28 @@ export function useAdvanceOrderStage({
   const advanceStage = useCallback(
     (
       board: OrderBoard | null | undefined,
-      accessToken: string | null | undefined,
       targetQueryKey: readonly [string, string, string, string],
     ) => {
-      if (!board || mutation.isPending) return;
+      if (!board || isPending) return;
       const optimisticDelivered = board.stage === 3 && !board.isCompleted;
       if (optimisticDelivered) {
         const optimisticBoard = createOptimisticDeliveredBoard(board);
         queryClient.setQueryData(targetQueryKey, optimisticBoard);
-        onBoardUpdated?.(board.orderId, optimisticBoard);
         void playOrderDeliveredSfx();
       }
-      mutation.mutate({
+      mutate({
         orderId: board.orderId,
-        accessToken,
         expectedStage: board.stage,
         previousBoard: board,
         optimisticDelivered,
         targetQueryKey,
       });
     },
-    [mutation, onBoardUpdated, queryClient],
+    [isPending, mutate, queryClient],
   );
 
   return {
-    isAdvancing: mutation.isPending,
+    isAdvancing: isPending,
     advanceStage,
   };
 }

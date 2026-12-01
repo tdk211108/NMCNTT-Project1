@@ -1,11 +1,27 @@
-import { ArrowRight, ClipboardList, Cpu, Layers, Package } from 'lucide-react';
+import {
+  ArrowRight,
+  Banknote,
+  Calendar,
+  ClipboardList,
+  Clock,
+  Cpu,
+  Layers,
+  Package,
+  ShoppingBag,
+  Trophy,
+} from 'lucide-react';
 import Link from 'next/link';
 import { AlertDialog } from '@/components/ui/AlertDialog';
-import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Badge, Card, orderStatusBadgeVariant } from '@/components/ui/Card';
+import { EmptyState, Spinner } from '@/components/ui/Feedback';
+import { ProductImage } from '@/components/ui/ProductImage';
+import { ResponsiveTableWrapper } from '@/components/ui/Table';
+import { formatNumberVi, formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { useAdminDashboardController } from '../useAdminDashboardController';
+import { RevenueBarChart } from './RevenueBarChart';
 
 export type AdminDashboardViewProps = ReturnType<typeof useAdminDashboardController>;
 
@@ -41,9 +57,226 @@ const DASHBOARD_SHORTCUTS = [
 ] as const;
 
 export function AdminDashboardView({ state, actions }: AdminDashboardViewProps) {
+  const { stats } = state;
+
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="font-display text-2xl font-bold text-ink">{VI_MESSAGES.admin.dashboardTitle}</h1>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="font-display text-2xl font-bold text-ink">{VI_MESSAGES.admin.dashboardTitle}</h1>
+        {stats ? (
+          <Badge variant="accent" className="w-fit gap-1.5 px-3 py-1">
+            <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{VI_MESSAGES.admin.stats.sectionTitle(stats.monthLabel)}</span>
+          </Badge>
+        ) : null}
+      </div>
+
+      <section data-testid={TEST_IDS.admin.statsSection} className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-display text-lg font-bold text-ink">
+            {stats
+              ? VI_MESSAGES.admin.stats.sectionTitle(stats.monthLabel)
+              : VI_MESSAGES.admin.navDashboard}
+          </h2>
+          <p className="text-xs text-ink-muted">{VI_MESSAGES.admin.stats.resetNote}</p>
+        </div>
+
+        {state.isLoadingStats ? (
+          <Spinner />
+        ) : state.statsError ? (
+          <EmptyState title={state.statsError} />
+        ) : stats ? (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Card data-testid={TEST_IDS.admin.statTotalOrders} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-ink-muted">
+                  <span className="text-xs font-semibold uppercase tracking-wide">
+                    {VI_MESSAGES.admin.stats.totalOrdersLabel}
+                  </span>
+                  <ClipboardList className="h-4 w-4 text-signal" aria-hidden="true" />
+                </div>
+                <p className="font-mono text-2xl font-bold tabular-nums text-ink">
+                  {formatNumberVi(stats.summary.totalOrders)}
+                </p>
+                <p className="text-xs text-ink-muted">{VI_MESSAGES.admin.stats.totalOrdersSub}</p>
+              </Card>
+
+              <Card data-testid={TEST_IDS.admin.statRevenue} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-ink-muted">
+                  <span className="text-xs font-semibold uppercase tracking-wide">
+                    {VI_MESSAGES.admin.stats.revenueLabel}
+                  </span>
+                  <Banknote className="h-4 w-4 text-success" aria-hidden="true" />
+                </div>
+                <p className="font-mono text-2xl font-bold tabular-nums text-accent-ink">
+                  {formatVnd(stats.summary.revenueVnd)}
+                </p>
+                <p className="text-xs text-ink-muted">{VI_MESSAGES.admin.stats.revenueSub}</p>
+              </Card>
+
+              <Card data-testid={TEST_IDS.admin.statPendingAmount} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-ink-muted">
+                  <span className="text-xs font-semibold uppercase tracking-wide">
+                    {VI_MESSAGES.admin.stats.pendingAmountLabel}
+                  </span>
+                  <Clock className="h-4 w-4 text-warning" aria-hidden="true" />
+                </div>
+                <p className="font-mono text-2xl font-bold tabular-nums text-ink">
+                  {formatVnd(stats.summary.pendingAmountVnd)}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  {VI_MESSAGES.admin.stats.pendingAmountSub(stats.summary.pendingOrders)}
+                </p>
+              </Card>
+
+              <Card data-testid={TEST_IDS.admin.statProductsSold} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-ink-muted">
+                  <span className="text-xs font-semibold uppercase tracking-wide">
+                    {VI_MESSAGES.admin.stats.productsSoldLabel}
+                  </span>
+                  <ShoppingBag className="h-4 w-4 text-signal" aria-hidden="true" />
+                </div>
+                <p className="font-mono text-2xl font-bold tabular-nums text-ink">
+                  {formatNumberVi(stats.summary.totalProductsSold)}
+                </p>
+                <p className="text-xs text-ink-muted">{VI_MESSAGES.admin.stats.productsSoldSub}</p>
+              </Card>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <RevenueBarChart dailyRevenue={stats.dailyRevenue} />
+              </div>
+
+              <Card className="flex flex-col gap-4 lg:col-span-5">
+                <h3 className="font-display text-base font-bold text-ink">
+                  {VI_MESSAGES.admin.stats.statusTableTitle}
+                </h3>
+                <ResponsiveTableWrapper label={VI_MESSAGES.admin.stats.statusTableTitle}>
+                  <table
+                    data-testid={TEST_IDS.admin.statusBreakdownTable}
+                    className="w-full border-collapse text-left text-sm"
+                  >
+                    <thead>
+                      <tr className="border-b border-border bg-surface-subtle">
+                        <th className="px-3 py-2 font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.statusColStage}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.statusColCount}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.statusColAmount}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.statusBreakdown.map((row) => (
+                        <tr
+                          key={row.stage}
+                          data-testid={TEST_IDS.admin.statusBreakdownRow(row.stage)}
+                          className="border-b border-border last:border-b-0"
+                        >
+                          <td className="px-3 py-2">
+                            <Badge
+                              variant={orderStatusBadgeVariant(
+                                { isCancelled: false, stage: row.stage },
+                                'default',
+                              )}
+                            >
+                              {row.label}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-ink">
+                            {formatNumberVi(row.orderCount)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                            {formatVnd(row.totalVnd)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ResponsiveTableWrapper>
+              </Card>
+            </div>
+
+            <Card className="flex flex-col gap-4">
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <Trophy className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                  <h3 className="font-display text-base font-bold text-ink">
+                    {VI_MESSAGES.admin.stats.topProductsTitle}
+                  </h3>
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {VI_MESSAGES.admin.stats.topProductsSubtitle}
+                </p>
+              </div>
+
+              {stats.topProducts.length === 0 ? (
+                <div data-testid={TEST_IDS.admin.topProductsEmpty}>
+                  <EmptyState title={VI_MESSAGES.admin.stats.topProductsEmpty} />
+                </div>
+              ) : (
+                <ResponsiveTableWrapper label={VI_MESSAGES.admin.stats.topProductsTitle}>
+                  <table
+                    data-testid={TEST_IDS.admin.topProductsTable}
+                    className="w-full min-w-[540px] border-collapse text-left text-sm"
+                  >
+                    <thead>
+                      <tr className="border-b border-border bg-surface-subtle">
+                        <th className="px-3 py-2 font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topColRank}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topColProduct}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topColSold}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topColRevenue}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.topProducts.map((item, idx) => (
+                        <tr
+                          key={item.productId}
+                          data-testid={TEST_IDS.admin.topProductRow(item.productId)}
+                          className="border-b border-border last:border-b-0"
+                        >
+                          <td className="px-3 py-2 font-mono font-bold tabular-nums text-accent-ink">
+                            #{idx + 1}
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center gap-2.5">
+                              <ProductImage
+                                src={item.imageUrl}
+                                alt={item.productName}
+                                className="h-10 w-10 shrink-0 border border-border-strong object-contain p-0.5"
+                              />
+                              <span className="font-medium text-ink">{item.productName}</span>
+                              <Badge>{item.category.toUpperCase()}</Badge>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-ink">
+                            {formatNumberVi(item.soldQuantity)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-accent-ink">
+                            {formatVnd(item.revenueVnd)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ResponsiveTableWrapper>
+              )}
+            </Card>
+          </>
+        ) : null}
+      </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {DASHBOARD_SHORTCUTS.map((item) => (

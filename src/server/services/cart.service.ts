@@ -136,3 +136,14 @@ export async function quoteCart(
     ...calculateCartTotals(lines),
   };
 }
+
+export async function quoteAvailableCart(
+  items: readonly CartItemInput[],
+  db: DbExecutor,
+): Promise<CartQuote> {
+  const quote = await quoteCart(items, db);
+  if (quote.removed.length > 0) {
+    throw new AppError('PRODUCT_UNAVAILABLE', { details: { items: quote.removed } });
+  }
+  return quote;
+}

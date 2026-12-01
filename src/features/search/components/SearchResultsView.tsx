@@ -1,29 +1,69 @@
 'use client';
 
-import Link from 'next/link';
 import { useRef } from 'react';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { CatalogPagination } from '@/components/ui/CatalogPagination';
 import { ComboboxSelect } from '@/components/ui/ComboboxSelect';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ProductCard } from '@/features/catalog/components/ProductCard';
 import { paginateItems, PRODUCT_SORT_OPTIONS } from '@/lib/pagination';
-import { SEARCH_RESULTS_PAGE_SIZE } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { SearchTab, useSearchResultsController } from '../useSearchResultsController';
 
 export type SearchResultsViewProps = ReturnType<typeof useSearchResultsController>;
 
+function SearchResultSection({
+  category,
+  products,
+  page,
+  pageSize,
+  onPageChange,
+  actions,
+}: {
+  category: 'cpu' | 'gpu';
+  products: SearchResultsViewProps['state']['cpus'];
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  actions: Pick<SearchResultsViewProps['actions'], 'onBuyNow' | 'onAddToCart' | 'onCompare'>;
+}) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const paged = paginateItems(products, page, pageSize);
+  const title = category === 'cpu' ? VI_MESSAGES.catalog.cpuPageTitle : VI_MESSAGES.catalog.gpuPageTitle;
+
+  return (
+    <section ref={sectionRef} className="flex scroll-mt-24 flex-col gap-3">
+      <h2 className="font-display border-b-2 border-border-strong pb-2 text-lg font-bold text-ink">
+        {title} ({products.length})
+      </h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {paged.items.map((item) => (
+          <ProductCard
+            key={item.id}
+            product={item}
+            onBuyNow={actions.onBuyNow}
+            onAddToCart={actions.onAddToCart}
+            onCompare={actions.onCompare}
+          />
+        ))}
+      </div>
+      <CatalogPagination
+        scope={category === 'cpu' ? 'search-cpu' : 'search-gpu'}
+        currentPage={paged.page}
+        totalItems={products.length}
+        pageSize={pageSize}
+        onPageChange={(nextPage) => {
+          onPageChange(nextPage);
+          sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
+    </section>
+  );
+}
+
 export function SearchResultsView({ state, actions }: SearchResultsViewProps) {
-  const cpuSectionRef = useRef<HTMLElement>(null);
-  const gpuSectionRef = useRef<HTMLElement>(null);
-
-  const pageSize = state.pageSize ?? SEARCH_RESULTS_PAGE_SIZE;
-  const pagedCpus = paginateItems(state.cpus, state.cpuPage ?? 1, pageSize);
-  const pagedGpus = paginateItems(state.gpus, state.gpuPage ?? 1, pageSize);
-
   const showCpuSection =
     state.cpus.length > 0 && (state.activeTab === 'all' || state.activeTab === 'cpu');
   const showGpuSection =
@@ -80,9 +120,7 @@ export function SearchResultsView({ state, actions }: SearchResultsViewProps) {
         <EmptyState
           title={VI_MESSAGES.catalog.searchNoResults}
           action={
-            <Link href="/cpu">
-              <Button variant="secondary">{VI_MESSAGES.common.backToStore}</Button>
-            </Link>
+            <ButtonLink href="/cpu" variant="secondary">{VI_MESSAGES.common.backToStore}</ButtonLink>
           }
         />
       ) : (
@@ -118,61 +156,25 @@ export function SearchResultsView({ state, actions }: SearchResultsViewProps) {
           ) : null}
 
           {showCpuSection ? (
-            <section ref={cpuSectionRef} className="flex scroll-mt-24 flex-col gap-3">
-              <h2 className="font-display border-b-2 border-border-strong pb-2 text-lg font-bold text-ink">
-                {VI_MESSAGES.catalog.cpuPageTitle} ({state.cpus.length})
-              </h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {pagedCpus.items.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    product={item}
-                    onBuyNow={actions.onBuyNow}
-                    onAddToCart={actions.onAddToCart}
-                    onCompare={actions.onCompare}
-                  />
-                ))}
-              </div>
-              <CatalogPagination
-                scope="search-cpu"
-                currentPage={pagedCpus.page}
-                totalItems={state.cpus.length}
-                pageSize={pageSize}
-                onPageChange={(nextPage) => {
-                  actions.onChangeCpuPage(nextPage);
-                  cpuSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-              />
-            </section>
+            <SearchResultSection
+              category="cpu"
+              products={state.cpus}
+              page={state.cpuPage}
+              pageSize={state.pageSize}
+              onPageChange={actions.onChangeCpuPage}
+              actions={actions}
+            />
           ) : null}
 
           {showGpuSection ? (
-            <section ref={gpuSectionRef} className="flex scroll-mt-24 flex-col gap-3">
-              <h2 className="font-display border-b-2 border-border-strong pb-2 text-lg font-bold text-ink">
-                {VI_MESSAGES.catalog.gpuPageTitle} ({state.gpus.length})
-              </h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {pagedGpus.items.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    product={item}
-                    onBuyNow={actions.onBuyNow}
-                    onAddToCart={actions.onAddToCart}
-                    onCompare={actions.onCompare}
-                  />
-                ))}
-              </div>
-              <CatalogPagination
-                scope="search-gpu"
-                currentPage={pagedGpus.page}
-                totalItems={state.gpus.length}
-                pageSize={pageSize}
-                onPageChange={(nextPage) => {
-                  actions.onChangeGpuPage(nextPage);
-                  gpuSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-              />
-            </section>
+            <SearchResultSection
+              category="gpu"
+              products={state.gpus}
+              page={state.gpuPage}
+              pageSize={state.pageSize}
+              onPageChange={actions.onChangeGpuPage}
+              actions={actions}
+            />
           ) : null}
         </div>
       )}

@@ -35,34 +35,47 @@ export function throwIfUniqueViolation(error: unknown): never {
 export async function assertCpuNameUniqueAcrossRetailAndLegacy(
   tx: DbExecutor,
   name: string,
-  excludeRetailProductId?: string,
   excludeLegacyCpuId?: string,
 ): Promise<void> {
-  const lowerTarget = name.toLowerCase();
-
-  const retailConditions = [
-    eq(products.category, 'cpu'),
-    isNull(products.deletedAt),
-    sql`lower(${products.name}) = ${lowerTarget}`,
-  ];
-  if (excludeRetailProductId) {
-    retailConditions.push(ne(products.id, excludeRetailProductId));
-  }
-
-  const legacyConditions = [
-    isNull(legacyCpus.deletedAt),
-    sql`lower(${legacyCpus.name}) = ${lowerTarget}`,
-  ];
-  if (excludeLegacyCpuId) {
-    legacyConditions.push(ne(legacyCpus.id, excludeLegacyCpuId));
-  }
-
-  const [[retailHit], [legacyHit]] = await Promise.all([
-    tx.select({ id: products.id }).from(products).where(and(...retailConditions)).limit(1),
-    tx.select({ id: legacyCpus.id }).from(legacyCpus).where(and(...legacyConditions)).limit(1),
+  const [[retailHit]] = await Promise.all([
+    tx
+      .select({ id: products.id })
+      .from(products)
+      .where(
+        and(
+          eq(products.category, 'cpu'),
+          isNull(products.deletedAt),
+          sql`lower(${products.name}) = ${name.toLowerCase()}`,
+        ),
+      )
+      .limit(1),
+    assertLegacyCpuNameUnique(tx, name, excludeLegacyCpuId),
   ]);
 
-  if (retailHit || legacyHit) {
+  if (retailHit) {
+    throw new AppError('DUPLICATE_NAME');
+  }
+}
+
+export async function assertLegacyCpuNameUnique(
+  tx: DbExecutor,
+  name: string,
+  excludeLegacyCpuId?: string,
+): Promise<void> {
+  const conditions = [
+    isNull(legacyCpus.deletedAt),
+    sql`lower(${legacyCpus.name}) = ${name.toLowerCase()}`,
+  ];
+  if (excludeLegacyCpuId) {
+    conditions.push(ne(legacyCpus.id, excludeLegacyCpuId));
+  }
+
+  const [hit] = await tx
+    .select({ id: legacyCpus.id })
+    .from(legacyCpus)
+    .where(and(...conditions))
+    .limit(1);
+  if (hit) {
     throw new AppError('DUPLICATE_NAME');
   }
 }
@@ -138,9 +151,9 @@ export async function canonicalizeAibBrand(tx: DbExecutor, rawBrand: string): Pr
 export async function assertRetailGpuSeriesExists(
   tx: DbExecutor,
   seriesId: string,
-): Promise<void> {
+): Promise<typeof gpuSeries.$inferSelect> {
   const [series] = await tx
-    .select({ id: gpuSeries.id, kind: gpuSeries.kind })
+    .select()
     .from(gpuSeries)
     .where(and(eq(gpuSeries.id, seriesId), isNull(gpuSeries.deletedAt)))
     .limit(1);
@@ -148,6 +161,7 @@ export async function assertRetailGpuSeriesExists(
   if (!series || series.kind !== 'retail') {
     throw new AppError('SERIES_NOT_RETAIL');
   }
+  return series;
 }
 
 export function resolveOptionalPassmark(

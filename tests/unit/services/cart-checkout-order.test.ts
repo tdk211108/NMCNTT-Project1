@@ -259,15 +259,18 @@ describe('services/cart, checkout, order & rate-limit (Postgres 16)', () => {
       new Date(t0.getTime() + 16 * 60_000),
     );
     expect(afterWindow.order.orderId).toBe(created.order.orderId);
+    expect(afterWindow.order.customer.phoneMasked).toBe('0912***789');
 
     // Advance stages atomically 0 -> 1 -> 2 -> 3 -> 4
     const s1 = await advanceOrderStage(created.order.orderId, 0, db);
     expect(s1.stage).toBe(1);
+    expect(s1.customer.phoneMasked).toBe('0912345789');
 
     // Concurrent/stale expectedStage 0 returns 409 STALE_STAGE with current board
     await expect(advanceOrderStage(created.order.orderId, 0, db)).rejects.toMatchObject({
       code: 'STALE_STAGE',
       status: 409,
+      details: { order: { customer: { phoneMasked: '0912345789' } } },
     });
 
     await advanceOrderStage(created.order.orderId, 1, db);

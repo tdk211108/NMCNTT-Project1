@@ -22,12 +22,12 @@ import { generateOrderId } from '../domain/order-id';
 import { AppError, extractPgError } from '../http/errors';
 import { derivePaymentReference } from '../payments/demo-bank';
 import { checkRateLimit, recordAuthFailure } from '../security/rate-limit';
-import { quoteCart } from './cart.service';
+import { quoteAvailableCart } from './cart.service';
 import { validateCheckoutCustomer, type ValidatedCheckoutCustomer } from './checkout.service';
 
 const MAX_ORDER_ID_RETRIES = 5;
 
-export function computeCanonicalRequestHash(
+function computeCanonicalRequestHash(
   items: readonly { productId: string; quantity: number }[],
   customer: ValidatedCheckoutCustomer,
   paymentMethod: PaymentMethod,
@@ -95,7 +95,7 @@ export function mapCustomerOrderSummary(row: {
   };
 }
 
-export function buildOrderBoardFromRows(
+function buildOrderBoardFromRows(
   orderRow: typeof orders.$inferSelect,
   itemRows: OrderItemRowWithImage[],
   eventRows: (typeof orderStatusEvents.$inferSelect)[],
@@ -135,6 +135,7 @@ export function buildOrderBoardFromRows(
       .slice()
       .sort((a, b) => a.item.lineNo - b.item.lineNo)
       .map(({ item, imageUrl }) => ({
+        productId: item.productId,
         productName: item.productName,
         category: item.category,
         imageUrl: imageUrl ?? null,
@@ -244,15 +245,10 @@ export async function createOrder(
           return { board: replayedExisting, replayed: true };
         }
 
-        const quote = await quoteCart(
+        const quote = await quoteAvailableCart(
           request.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
           tx,
         );
-        if (quote.removed.length > 0) {
-          throw new AppError('PRODUCT_UNAVAILABLE', {
-            details: { items: quote.removed },
-          });
-        }
 
         const orderId = generateId();
         const paymentReference = derivePaymentReference(request.idempotencyKey);
@@ -339,7 +335,7 @@ export async function createOrder(
 }
 
 export async function lookupOrder(
-  rawInput: { orderId: unknown; phone: unknown },
+  rawInput: unknown,
   ipHash: string,
   db: DbClient = getDb(),
   now?: Date,
@@ -397,9 +393,10 @@ export async function listOrdersForUser(
 
 export async function getOrderBoardForCustomer(
   orderId: string,
+  options: { maskCustomerPhone: boolean },
   db: DbClient = getDb(),
 ): Promise<OrderBoard> {
-  const board = await loadOrderBoard(orderId, db, { maskCustomerPhone: true });
+  const board = await loadOrderBoard(orderId, db, options);
   if (!board) {
     throw new AppError('ORDER_NOT_FOUND');
   }
@@ -410,11 +407,37 @@ async function throwOrderStateConflict(
   code: 'ORDER_CANCELLED' | 'STALE_STAGE' | 'ORDER_CANCEL_NOT_ALLOWED',
   orderId: string,
   tx: DbExecutor,
+  options: { maskCustomerPhone: boolean; checkCancelled?: boolean } = { maskCustomerPhone: true },
 ): Promise<never> {
-  const board = await loadOrderBoard(orderId, tx, { maskCustomerPhone: true });
-  throw new AppError(code, {
+  const board = await loadOrderBoard(orderId, tx, options);
+  const resolvedCode = options.checkCancelled && board?.isCancelled ? 'ORDER_CANCELLED' : code;
+  throw new AppError(resolvedCode, {
     details: board ? { order: board } : undefined,
   });
+}
+
+async function loadOrderStateOrThrowActive(
+  orderId: string,
+  tx: DbExecutor,
+  options?: { maskCustomerPhone: boolean },
+) {
+  const [current] = await tx
+    .select({
+      statusStage: orders.statusStage,
+      cancelledAt: orders.cancelledAt,
+    })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+
+  if (!current) {
+    throw new AppError('ORDER_NOT_FOUND');
+  }
+
+  if (current.cancelledAt !== null) {
+    await throwOrderStateConflict('ORDER_CANCELLED', orderId, tx, options);
+  }
+  return current;
 }
 
 export async function advanceOrderStage(
@@ -422,31 +445,16 @@ export async function advanceOrderStage(
   expectedStage: OrderStage,
   db: DbClient = getDb(),
 ): Promise<OrderBoard> {
+  const boardOptions = { maskCustomerPhone: false };
   return db.transaction(async (tx) => {
-    const [current] = await tx
-      .select({
-        id: orders.id,
-        statusStage: orders.statusStage,
-        cancelledAt: orders.cancelledAt,
-      })
-      .from(orders)
-      .where(eq(orders.id, orderId))
-      .limit(1);
-
-    if (!current) {
-      throw new AppError('ORDER_NOT_FOUND');
-    }
-
-    if (current.cancelledAt !== null) {
-      await throwOrderStateConflict('ORDER_CANCELLED', orderId, tx);
-    }
+    const current = await loadOrderStateOrThrowActive(orderId, tx, boardOptions);
 
     if (current.statusStage >= 4 && expectedStage === 4) {
       throw new AppError('ORDER_COMPLETED');
     }
 
     if (current.statusStage !== expectedStage) {
-      await throwOrderStateConflict('STALE_STAGE', orderId, tx);
+      await throwOrderStateConflict('STALE_STAGE', orderId, tx, boardOptions);
     }
 
     const updated = await tx
@@ -466,9 +474,9 @@ export async function advanceOrderStage(
       .returning({ id: orders.id });
 
     if (updated.length === 0) {
-      const board = await loadOrderBoard(orderId, tx, { maskCustomerPhone: true });
-      throw new AppError(board?.isCancelled ? 'ORDER_CANCELLED' : 'STALE_STAGE', {
-        details: board ? { order: board } : undefined,
+      await throwOrderStateConflict('STALE_STAGE', orderId, tx, {
+        ...boardOptions,
+        checkCancelled: true,
       });
     }
 
@@ -480,7 +488,7 @@ export async function advanceOrderStage(
       })
       .onConflictDoNothing();
 
-    const updatedBoard = await loadOrderBoard(orderId, tx, { maskCustomerPhone: true });
+    const updatedBoard = await loadOrderBoard(orderId, tx, boardOptions);
     if (!updatedBoard) {
       throw new AppError('INTERNAL');
     }
@@ -493,23 +501,7 @@ export async function cancelOrder(
   db: DbClient = getDb(),
 ): Promise<OrderBoard> {
   return db.transaction(async (tx) => {
-    const [current] = await tx
-      .select({
-        id: orders.id,
-        statusStage: orders.statusStage,
-        cancelledAt: orders.cancelledAt,
-      })
-      .from(orders)
-      .where(eq(orders.id, orderId))
-      .limit(1);
-
-    if (!current) {
-      throw new AppError('ORDER_NOT_FOUND');
-    }
-
-    if (current.cancelledAt !== null) {
-      await throwOrderStateConflict('ORDER_CANCELLED', orderId, tx);
-    }
+    const current = await loadOrderStateOrThrowActive(orderId, tx);
 
     if (current.statusStage !== 0) {
       await throwOrderStateConflict('ORDER_CANCEL_NOT_ALLOWED', orderId, tx);
@@ -531,9 +523,9 @@ export async function cancelOrder(
       .returning({ id: orders.id });
 
     if (updated.length === 0) {
-      const board = await loadOrderBoard(orderId, tx, { maskCustomerPhone: true });
-      throw new AppError(board?.isCancelled ? 'ORDER_CANCELLED' : 'ORDER_CANCEL_NOT_ALLOWED', {
-        details: board ? { order: board } : undefined,
+      await throwOrderStateConflict('ORDER_CANCEL_NOT_ALLOWED', orderId, tx, {
+        maskCustomerPhone: true,
+        checkCancelled: true,
       });
     }
 

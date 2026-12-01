@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
+import { PATCH as patchAdminProduct } from '@/app/api/admin/products/[id]/route';
+import { createAdminSessionUser, signSessionToken } from '@/server/auth/session';
+import * as dbClient from '@/server/db/client';
 import type { DbClient } from '@/server/db/client';
 import { authFailures, emailOtps, gpuSeries } from '@/server/db/schema';
 import {
@@ -23,6 +27,7 @@ import {
 import { getAdminOrderDetail, listAdminOrders } from '@/server/services/admin-order.service';
 import { createOrder } from '@/server/services/order.service';
 import { resetSampleData } from '@/server/services/reset.service';
+import { AUTH_SESSION_COOKIE } from '@/shared/constants';
 import { TEST_STORAGE_CONFIG, setupTestDbLifecycle } from '../../helpers/test-db';
 
 let db: DbClient;
@@ -34,6 +39,35 @@ setupTestDbLifecycle({
 });
 
 describe('services/admin-catalog, admin-order, reset & DB triggers (Postgres 16)', () => {
+  it('validates PATCH against the stored product category and looks up the product before validating the body', async ({ onTestFinished }) => {
+    const getDb = vi.spyOn(dbClient, 'getDb').mockReturnValue(db);
+    onTestFinished(() => { getDb.mockRestore(); });
+    const adminToken = await signSessionToken(createAdminSessionUser());
+    const origin = 'https://shop.example.com';
+    const id = 'cpu-amd-ryzen-7-9800x3d';
+    const patch = (body: string) => patchAdminProduct(
+      new NextRequest(`${origin}/api/admin/products/${id}`, {
+        method: 'PATCH',
+        headers: { origin, cookie: `${AUTH_SESSION_COOKIE}=${adminToken}` },
+        body,
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+
+    const invalid = await patch(JSON.stringify({ seriesId: 'gs-rtx-5090' }));
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+
+    const valid = await patch(JSON.stringify({ name: '  Updated   Ryzen  ', socket: '  am5  ' }));
+    expect(valid.status).toBe(200);
+    expect(await valid.json()).toMatchObject({ id, category: 'cpu', name: 'Updated Ryzen', socket: 'AM5' });
+
+    await softDeleteAdminProduct(id, db);
+    const missing = await patch('{invalid');
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
+  });
+
   it('enforces cross-table CPU name uniqueness, facet canonicalization, and soft-delete ID avoidance', async () => {
     const created = await createAdminProduct(
       {
@@ -201,15 +235,25 @@ describe('services/admin-catalog, admin-order, reset & DB triggers (Postgres 16)
       },
       db,
     );
-    expect(variant.category === 'gpu' && variant.aibBrand).toBe('ASUS');
+    expect(variant).toMatchObject({
+      category: 'gpu',
+      aibBrand: 'ASUS',
+      series: { id: newSeries.id, name: newSeries.name },
+    });
 
-    await updateAdminProduct(
+    await expect(updateAdminProduct(variant.id, { seriesId: 'G01' }, db)).rejects.toMatchObject({
+      code: 'SERIES_NOT_RETAIL',
+      status: 409,
+    });
+
+    const updatedVariant = await updateAdminProduct(
       variant.id,
       { image: { kind: 'url', url: 'https://example.com/gpu.webp' } },
       db,
       deleteSpy,
     );
     expect(deleteSpy).toHaveBeenCalledWith(`uploads/${fakeUuid}.webp`);
+    expect(updatedVariant).toMatchObject({ seriesId: newSeries.id, series: { id: newSeries.id } });
 
     await expect(softDeleteAdminGpuSeries(newSeries.id, db)).rejects.toMatchObject({
       code: 'HAS_VARIANTS',

@@ -15,7 +15,7 @@ import { AlertDialog } from '@/components/ui/AlertDialog';
 import { AnimatedCopyButton } from '@/components/ui/AnimatedCopyButton';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { Badge, Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { Input } from '@/components/ui/Input';
 import { ProductImage } from '@/components/ui/ProductImage';
@@ -30,10 +30,10 @@ export type OrderBoardViewProps = ReturnType<typeof useOrderBoardController>;
 
 export interface OrderBoardPanelProps {
   board: OrderBoard;
-  isAdvancing: boolean;
+  isAdvancing?: boolean;
   isCancelling?: boolean;
   onCopyOrderId: () => void | Promise<void>;
-  onAdvanceStage: () => void;
+  onAdvanceStage?: () => void;
   onCancelOrder?: () => void | Promise<void>;
   compactHeading?: boolean;
 }
@@ -48,7 +48,7 @@ const STAGE_ICONS = [
 
 export function OrderBoardPanel({
   board,
-  isAdvancing,
+  isAdvancing = false,
   isCancelling = false,
   onCopyOrderId,
   onAdvanceStage,
@@ -56,6 +56,9 @@ export function OrderBoardPanel({
   compactHeading = false,
 }: OrderBoardPanelProps) {
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const canShowCancel = Boolean(board.canCancel && onCancelOrder);
+  const showFooterRow =
+    board.isCancelled || board.isCompleted || Boolean(onAdvanceStage) || canShowCancel;
 
   return (
     <div className="flex flex-col gap-6">
@@ -162,55 +165,59 @@ export function OrderBoardPanel({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-3">
-          {board.isCancelled ? (
-            <Badge
-              variant="danger"
-              data-testid={TEST_IDS.orders.cancelledMessage}
-              className="px-3 py-1.5 text-sm"
-            >
-              {VI_MESSAGES.orders.cancelledBanner}
-              {board.cancelledAt ? ` (${formatDateTimeVi(board.cancelledAt)})` : ''}
-            </Badge>
-          ) : board.isCompleted ? (
-            <Badge
-              variant="success"
-              data-testid={TEST_IDS.orders.completedMessage}
-              className="px-3 py-1.5 text-sm"
-            >
-              {VI_MESSAGES.orders.completedMessage}
-            </Badge>
-          ) : (
-            <>
-              <Button
-                variant="demo"
-                sfx={board.stage === 3 ? 'none' : undefined}
-                isLoading={isAdvancing}
-                disabled={isCancelling}
-                className="w-full sm:w-auto"
-                data-testid={TEST_IDS.orders.demoAdvance}
-                onClick={onAdvanceStage}
+        {showFooterRow ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-3">
+            {board.isCancelled ? (
+              <Badge
+                variant="danger"
+                data-testid={TEST_IDS.orders.cancelledMessage}
+                className="px-3 py-1.5 text-sm"
               >
-                <span>{VI_MESSAGES.orders.demoAdvanceButton}</span>
-                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </Button>
-              {board.canCancel && onCancelOrder ? (
-                <Button
-                  variant="danger"
-                  size="sm"
-                  cyber={false}
-                  isLoading={isCancelling}
-                  disabled={isAdvancing}
-                  className="min-h-10 w-full sm:w-auto"
-                  data-testid={TEST_IDS.orders.cancelButton}
-                  onClick={() => setConfirmCancelOpen(true)}
-                >
-                  {VI_MESSAGES.orders.cancelButton}
-                </Button>
-              ) : null}
-            </>
-          )}
-        </div>
+                {VI_MESSAGES.orders.cancelledBanner}
+                {board.cancelledAt ? ` (${formatDateTimeVi(board.cancelledAt)})` : ''}
+              </Badge>
+            ) : board.isCompleted ? (
+              <Badge
+                variant="success"
+                data-testid={TEST_IDS.orders.completedMessage}
+                className="px-3 py-1.5 text-sm"
+              >
+                {VI_MESSAGES.orders.completedMessage}
+              </Badge>
+            ) : (
+              <>
+                {onAdvanceStage ? (
+                  <Button
+                    variant="demo"
+                    sfx={board.stage === 3 ? 'none' : undefined}
+                    isLoading={isAdvancing}
+                    disabled={isCancelling}
+                    className="w-full sm:w-auto"
+                    data-testid={TEST_IDS.orders.controlAdvance}
+                    onClick={onAdvanceStage}
+                  >
+                    <span>{VI_MESSAGES.orders.controlAdvanceButton}</span>
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Button>
+                ) : null}
+                {canShowCancel ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    cyber={false}
+                    isLoading={isCancelling}
+                    disabled={isAdvancing}
+                    className="min-h-10 w-full sm:w-auto"
+                    data-testid={TEST_IDS.orders.cancelButton}
+                    onClick={() => setConfirmCancelOpen(true)}
+                  >
+                    {VI_MESSAGES.orders.cancelButton}
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
       </Card>
 
       {board.canCancel && onCancelOrder ? (
@@ -267,20 +274,28 @@ export function OrderBoardPanel({
           <div className="divide-y divide-border rounded-card border-2 border-border-strong bg-surface-subtle/50 sm:hidden">
             {board.items.map((item, idx) => (
               <div key={idx} className="flex items-start gap-3 p-3 text-sm">
-                <ProductImage
-                  src={item.imageUrl}
-                  alt={item.productName}
-                  className="h-12 w-12 shrink-0 border border-border-strong object-contain p-0.5"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-ink">{item.productName}</p>
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
-                    <span className="text-ink-muted">
-                      {formatVnd(item.unitPriceVnd)} x {item.quantity}
-                    </span>
-                    <span className="font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</span>
+                <Link
+                  href={`/products/${item.productId}`}
+                  data-testid={TEST_IDS.orders.itemLinkMobile(item.productId)}
+                  className="group flex min-w-0 flex-1 items-start gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+                >
+                  <ProductImage
+                    src={item.imageUrl}
+                    alt={item.productName}
+                    className="h-12 w-12 shrink-0 border border-border-strong object-contain p-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink group-hover:text-accent-ink group-hover:underline">
+                      {item.productName}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
+                      <span className="text-ink-muted">
+                        {formatVnd(item.unitPriceVnd)} x {item.quantity}
+                      </span>
+                      <span className="font-semibold text-ink">{formatVnd(item.lineTotalVnd)}</span>
+                    </div>
                   </div>
-                </div>
+                </Link>
               </div>
             ))}
           </div>
@@ -308,14 +323,18 @@ export function OrderBoardPanel({
                   {board.items.map((item, idx) => (
                     <tr key={idx} className="border-b border-border last:border-b-0">
                       <td className="px-3 py-2 font-medium text-ink">
-                        <div className="flex items-center gap-2.5">
+                        <Link
+                          href={`/products/${item.productId}`}
+                          data-testid={TEST_IDS.orders.itemLink(item.productId)}
+                          className="group inline-flex items-center gap-2.5 hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+                        >
                           <ProductImage
                             src={item.imageUrl}
                             alt={item.productName}
                             className="h-11 w-11 shrink-0 border border-border-strong object-contain p-0.5"
                           />
-                          <span>{item.productName}</span>
-                        </div>
+                          <span className="group-hover:underline">{item.productName}</span>
+                        </Link>
                       </td>
                       <td className="px-3 py-2 font-mono tabular-nums text-ink-muted">
                         {formatVnd(item.unitPriceVnd)}
@@ -421,9 +440,9 @@ export function OrderBoardView({ state, actions }: OrderBoardViewProps) {
       <EmptyState
         title={state.fetchError ?? VI_MESSAGES.orders.lookupGenericError}
         action={
-          <Link href="/orders/lookup">
-            <Button variant="primary">{VI_MESSAGES.orders.lookupTitle}</Button>
-          </Link>
+          <ButtonLink href="/orders/lookup" variant="primary">
+            {VI_MESSAGES.orders.lookupTitle}
+          </ButtonLink>
         }
       />
     );
@@ -443,7 +462,7 @@ export function OrderBoardView({ state, actions }: OrderBoardViewProps) {
         isAdvancing={state.isAdvancing}
         isCancelling={state.isCancelling}
         onCopyOrderId={actions.onCopyOrderId}
-        onAdvanceStage={actions.onAdvanceStage}
+        onAdvanceStage={state.canAdvance ? actions.onAdvanceStage : undefined}
         onCancelOrder={actions.onCancelOrder}
       />
     </div>

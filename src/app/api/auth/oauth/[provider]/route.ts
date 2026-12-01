@@ -44,38 +44,18 @@ export async function GET(
   const state = generateOAuthState();
   const redirectUri = buildOAuthCallbackUrl(request, provider);
 
-  if (provider === 'google') {
-    const { codeVerifier, codeChallenge } = createPkcePair();
-    const txToken = await signOAuthTxToken({
-      provider,
-      state,
-      codeVerifier,
-      next: nextPath,
-    });
-    const authUrl = buildGoogleAuthUrl({
-      clientId: credentials.clientId,
-      redirectUri,
-      state,
-      codeChallenge,
-    });
-    const response = NextResponse.redirect(authUrl, {
-      status: 302,
-      headers: { 'Cache-Control': 'no-store' },
-    });
-    setOAuthTxCookie(response, txToken);
-    return response;
-  }
-
+  const pkce = provider === 'google' ? createPkcePair() : undefined;
   const txToken = await signOAuthTxToken({
     provider,
     state,
+    codeVerifier: pkce?.codeVerifier,
     next: nextPath,
   });
-  const authUrl = buildFacebookAuthUrl({
-    clientId: credentials.clientId,
-    redirectUri,
-    state,
-  });
+
+  const authParams = { clientId: credentials.clientId, redirectUri, state };
+  const authUrl = pkce
+    ? buildGoogleAuthUrl({ ...authParams, codeChallenge: pkce.codeChallenge })
+    : buildFacebookAuthUrl(authParams);
   const response = NextResponse.redirect(authUrl, {
     status: 302,
     headers: { 'Cache-Control': 'no-store' },

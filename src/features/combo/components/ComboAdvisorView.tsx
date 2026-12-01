@@ -1,7 +1,7 @@
 import { AlertTriangle, Gauge, Layers, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { CpuIcon, GpuCardIcon } from '@/components/ui/Icons';
@@ -188,16 +188,17 @@ function ComboCard({
           <span>{VI_MESSAGES.tools.combo.addBothToCart}</span>
         </Button>
 
-        <Link
+        <ButtonLink
           href={combo.psu.psuHref}
-          className="w-full"
           data-testid={TEST_IDS.combo.psuLink(combo.rank)}
+          variant="outline"
+          size="sm"
+          cyber={false}
+          className="w-full"
         >
-          <Button variant="outline" size="sm" cyber={false} className="w-full">
-            <Gauge className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{VI_MESSAGES.tools.combo.calculatePsuAction}</span>
-          </Button>
-        </Link>
+          <Gauge className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{VI_MESSAGES.tools.combo.calculatePsuAction}</span>
+        </ButtonLink>
       </div>
     </Card>
   );

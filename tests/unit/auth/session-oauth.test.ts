@@ -27,7 +27,7 @@ import {
   signSessionToken,
   verifySessionToken,
 } from '@/server/auth/session';
-import { ADMIN_SESSION_COOKIE, AUTH_SESSION_COOKIE, FB_PENDING_COOKIE } from '@/shared/constants';
+import { AUTH_SESSION_COOKIE, FB_PENDING_COOKIE } from '@/shared/constants';
 import { ensureTestAuthSecret } from '../../helpers/test-db';
 
 beforeAll(() => {
@@ -80,7 +80,6 @@ describe('auth/session & oauth helpers', () => {
     clearSessionCookie(cleared);
     const clearedHeader = cleared.headers.get('set-cookie') ?? '';
     expect(clearedHeader).toContain(`${AUTH_SESSION_COOKIE}=;`);
-    expect(clearedHeader).toContain(`${ADMIN_SESSION_COOKIE}=;`);
   });
 
   it('sanitizes OAuth redirect paths and avatar URLs safely', () => {

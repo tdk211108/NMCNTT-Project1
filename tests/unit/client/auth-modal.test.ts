@@ -39,7 +39,6 @@ function makeAuthSessionState(activeTab: AuthModalTab) {
       openAuthModal: vi.fn(),
       closeAuthModal: vi.fn(),
       setActiveTab: vi.fn(),
-      setFacebookPending: vi.fn(),
       login: vi.fn(),
       requestRegisterOtp: vi.fn(),
       verifyRegisterOtp: vi.fn(),

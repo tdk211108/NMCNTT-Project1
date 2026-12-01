@@ -95,3 +95,30 @@ export interface MusicTrack {
 export interface MusicPlaylistResponse {
   tracks: MusicTrack[];
 }
+
+export type ProductCommentEligibility =
+  | 'eligible'
+  | 'login_required'
+  | 'not_purchased';
+
+export interface ProductCommentItem {
+  id: string;
+  productId: string;
+  parentId: string | null;
+  authorName: string;
+  authorAvatarUrl: string | null;
+  isAdmin: boolean;
+  content: string;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export interface ProductCommentThread extends ProductCommentItem {
+  replies: ProductCommentItem[];
+}
+
+export interface ProductCommentsResponse {
+  items: ProductCommentThread[];
+  total: number;
+  eligibility: ProductCommentEligibility;
+}

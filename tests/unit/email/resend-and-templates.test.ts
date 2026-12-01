@@ -30,6 +30,7 @@ const sampleOrder: OrderBoard = {
   paymentReference: 'TTABCDEF12',
   items: [
     {
+      productId: 'cpu-amd-ryzen-7-9800x3d',
       productName: 'AMD Ryzen 7 9800X3D & GPU <Pro>',
       category: 'cpu',
       imageUrl: null,

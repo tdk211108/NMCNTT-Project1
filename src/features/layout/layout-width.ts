@@ -2,7 +2,7 @@ export const WIDE_CONTAINER_CLASS = 'mx-auto w-full max-w-[1440px] px-4 sm:px-6 
 export const CATALOG_CONTAINER_CLASS = 'mx-auto w-full max-w-[1760px] px-4 sm:px-6 lg:px-8';
 export const CENTERED_CONTAINER_CLASS = 'mx-auto w-full max-w-6xl px-4 sm:px-6';
 
-export function isCatalogContainerRoute(pathname: string | null | undefined): boolean {
+function isCatalogContainerRoute(pathname: string | null | undefined): boolean {
   return (
     pathname === '/cpu' ||
     pathname === '/gpu' ||

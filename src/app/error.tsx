@@ -1,8 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect } from 'react';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Feedback';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
@@ -32,9 +31,9 @@ export default function GlobalErrorBoundary({
             >
               {VI_MESSAGES.errors.retryAction}
             </Button>
-            <Link href="/" data-testid={TEST_IDS.errors.backHomeButton}>
-              <Button variant="outline">{VI_MESSAGES.errors.backHomeAction}</Button>
-            </Link>
+            <ButtonLink href="/" data-testid={TEST_IDS.errors.backHomeButton} variant="outline">
+              {VI_MESSAGES.errors.backHomeAction}
+            </ButtonLink>
           </div>
         }
       />

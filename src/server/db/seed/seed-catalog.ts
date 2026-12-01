@@ -26,11 +26,7 @@ export interface SeedCatalogResult {
 }
 
 export const TRUNCATE_SAMPLE_TABLES_SQL =
-  'TRUNCATE TABLE order_status_events, order_items, orders, gpu_variants, cpu_specs, products, gpu_series, legacy_cpus, auth_failures, email_otps CASCADE';
-
-export function resolveSeedStorageConfig(override?: Partial<SeedStorageConfig>): SeedStorageConfig {
-  return resolvePublicStorageConfig(override);
-}
+  'TRUNCATE TABLE product_comments, order_status_events, order_items, orders, gpu_variants, cpu_specs, products, gpu_series, legacy_cpus, auth_failures, email_otps CASCADE';
 
 export function buildSeedImageUrl(
   imageFile: string,
@@ -159,7 +155,7 @@ export async function seedCatalog(
   tx: DbExecutor,
   storageOverride?: Partial<SeedStorageConfig>,
 ): Promise<SeedCatalogResult> {
-  const storage = resolveSeedStorageConfig(storageOverride);
+  const storage = resolvePublicStorageConfig(storageOverride);
 
   await tx.insert(gpuSeries).values([
     ...buildRetailGpuSeriesSeedRows(),

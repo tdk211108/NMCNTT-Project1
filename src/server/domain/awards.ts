@@ -7,7 +7,7 @@ import type {
   HardwareAwardKey,
   HardwareAwardWinner,
 } from '@/shared/types';
-import { formatCpuCoresThreads, roundTo } from './format';
+import { formatCpuCoresThreads, formatViNumber, roundTo } from './format';
 import { calculatePerfPerPrice } from './scoring';
 
 export interface CpuAwardCandidate {
@@ -22,7 +22,6 @@ export interface CpuAwardCandidate {
   psuPowerW: number;
   tdpW: number;
   l3CacheMb: number;
-  boostClockGhz: number;
   passmarkRaw: number;
   normalizedScore: number | null;
 }
@@ -50,19 +49,17 @@ interface AwardSpec<T> {
   badge: (winner: T) => HardwareAwardBadge;
 }
 
-function formatViDecimal(value: number, decimals: number): string {
-  const fixed = value.toFixed(decimals);
-  const [intPart, decPart] = fixed.split('.');
-  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return decPart ? `${groupedInt},${decPart}` : groupedInt;
+function formatAwardNumber(value: number, decimals: number): string {
+  // Match the existing toFixed rounding before applying Vietnamese grouping.
+  return formatViNumber(Number(value.toFixed(decimals)), decimals);
 }
 
 function formatVndCompact(priceVnd: number): string {
-  return `${formatViDecimal(priceVnd, 0)} đ`;
+  return `${formatAwardNumber(priceVnd, 0)} đ`;
 }
 
 function formatPerfPerWattDisplay(perfPerWatt: number): string {
-  return `${formatViDecimal(perfPerWatt, 1)} PassMark/W`;
+  return `${formatAwardNumber(perfPerWatt, 1)} PassMark/W`;
 }
 
 function firstNonZero(diffs: readonly number[]): number {
@@ -173,7 +170,7 @@ export function buildCpuAwards(
       badge: (w) => ({
         key: 'strongest',
         metricValue: w.normalizedScore,
-        metricDisplay: `${formatViDecimal(w.normalizedScore, 1)} điểm`,
+        metricDisplay: `${formatAwardNumber(w.normalizedScore, 1)} điểm`,
       }),
     },
     {
@@ -187,7 +184,7 @@ export function buildCpuAwards(
       badge: (w) => ({
         key: 'best_value',
         metricValue: w.perfPerPrice,
-        metricDisplay: `${formatViDecimal(w.perfPerPrice, 2)} điểm/triệu`,
+        metricDisplay: `${formatAwardNumber(w.perfPerPrice, 2)} điểm/triệu`,
       }),
     },
     {
@@ -230,7 +227,7 @@ export function buildCpuAwards(
       badge: (w) => ({
         key: 'largest_cache',
         metricValue: w.l3CacheMb,
-        metricDisplay: `${formatViDecimal(w.l3CacheMb, Number.isInteger(w.l3CacheMb) ? 0 : 1)} MB L3`,
+        metricDisplay: `${formatAwardNumber(w.l3CacheMb, Number.isInteger(w.l3CacheMb) ? 0 : 1)} MB L3`,
       }),
     },
     {
@@ -290,7 +287,6 @@ export function buildCpuAwards(
       psuPowerW: item.psuPowerW,
       tdpW: item.tdpW,
       l3CacheMb: item.l3CacheMb,
-      boostClockGhz: item.boostClockGhz,
       seriesName: null,
       vramGb: null,
       tbpW: null,
@@ -334,7 +330,7 @@ export function buildGpuAwards(
       badge: (w) => ({
         key: 'strongest',
         metricValue: w.normalizedScore,
-        metricDisplay: `${formatViDecimal(w.normalizedScore, 1)} điểm`,
+        metricDisplay: `${formatAwardNumber(w.normalizedScore, 1)} điểm`,
       }),
     },
     {
@@ -348,7 +344,7 @@ export function buildGpuAwards(
       badge: (w) => ({
         key: 'best_value',
         metricValue: w.perfPerPrice,
-        metricDisplay: `${formatViDecimal(w.perfPerPrice, 2)} điểm/triệu`,
+        metricDisplay: `${formatAwardNumber(w.perfPerPrice, 2)} điểm/triệu`,
       }),
     },
     {
@@ -393,7 +389,7 @@ export function buildGpuAwards(
       badge: (w) => ({
         key: 'most_compact',
         metricValue: w.lengthMm,
-        metricDisplay: `${w.lengthMm} mm (${formatViDecimal(w.slotThickness, 1)} slot)`,
+        metricDisplay: `${w.lengthMm} mm (${formatAwardNumber(w.slotThickness, 1)} slot)`,
       }),
     },
     {
@@ -409,7 +405,7 @@ export function buildGpuAwards(
       badge: (w) => ({
         key: 'largest_gpu',
         metricValue: w.lengthMm,
-        metricDisplay: `${w.lengthMm} mm (${formatViDecimal(w.slotThickness, 1)} slot)`,
+        metricDisplay: `${w.lengthMm} mm (${formatAwardNumber(w.slotThickness, 1)} slot)`,
       }),
     },
     {
@@ -469,7 +465,6 @@ export function buildGpuAwards(
       psuPowerW: null,
       tdpW: null,
       l3CacheMb: null,
-      boostClockGhz: null,
       seriesName: item.seriesName,
       vramGb: item.vramGb,
       tbpW: item.tbpW,

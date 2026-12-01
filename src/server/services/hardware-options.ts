@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { CpuVendor, GpuVendor } from '@/shared/types';
-import type { DbClient } from '../db/client';
+import type { DbClient, DbExecutor } from '../db/client';
 import { cpuSpecs, gpuSeries, gpuVariants, legacyCpus, products } from '../db/schema';
 
 export const STORE_CPU_PREFIX = 'store:';
@@ -127,7 +127,7 @@ export function parsePrefixedCpuId(
 
 export async function hasActiveRetailGpuVariant(
   seriesId: string,
-  db: DbClient,
+  db: DbExecutor,
 ): Promise<boolean> {
   const [activeVariant] = await db
     .select({ one: sql<number>`1` })

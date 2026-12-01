@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CONTROL_CHAR_REGEX,
   DISPLAY_NAME_MAX_LEN,
   DISPLAY_NAME_MIN_LEN,
   EMAIL_MAX_LEN,
@@ -17,7 +18,7 @@ const reservedSet = new Set<string>(RESERVED_USERNAMES);
 
 export const oauthProviderSchema = z.enum(['google', 'facebook']);
 
-export const emailSchema = z
+const emailSchema = z
   .string()
   .transform((v) => v.trim().toLowerCase())
   .pipe(
@@ -26,7 +27,7 @@ export const emailSchema = z
       .max(EMAIL_MAX_LEN, `Địa chỉ email tối đa ${EMAIL_MAX_LEN} ký tự.`),
   );
 
-export const otpCodeSchema = z
+const otpCodeSchema = z
   .string()
   .transform((v) => v.trim())
   .pipe(
@@ -96,7 +97,7 @@ export const authRegisterSchema = z.object({
           `Tên hiển thị phải từ ${DISPLAY_NAME_MIN_LEN} đến ${DISPLAY_NAME_MAX_LEN} ký tự.`,
         )
         .refine(
-          (val) => !/[\u0000-\u001F\u007F]/.test(val),
+          (val) => !CONTROL_CHAR_REGEX.test(val),
           'Tên hiển thị chứa ký tự không hợp lệ.',
         ),
     ),

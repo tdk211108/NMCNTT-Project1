@@ -50,11 +50,7 @@ export function Modal({
       aria-describedby={ariaDescribedBy}
       data-testid={testId}
       onCancel={(event) => {
-        if (!dismissible) {
-          event.preventDefault();
-          return;
-        }
-        onClose?.();
+        if (!dismissible) event.preventDefault();
       }}
       onClose={() => {
         if (dismissible) {

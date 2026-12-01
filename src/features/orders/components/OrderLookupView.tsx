@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
@@ -24,11 +23,9 @@ export function OrderLookupView({ state, actions }: OrderLookupViewProps) {
         <p className="text-sm text-ink-muted">{VI_MESSAGES.orders.lookupLoginBanner}</p>
         {state.isAuthenticated ? (
           <div>
-            <Link href="/orders">
-              <Button variant="outline" size="sm">
-                {VI_MESSAGES.orders.lookupGoToMyOrders}
-              </Button>
-            </Link>
+            <ButtonLink href="/orders" variant="outline" size="sm">
+              {VI_MESSAGES.orders.lookupGoToMyOrders}
+            </ButtonLink>
           </div>
         ) : (
           <div>

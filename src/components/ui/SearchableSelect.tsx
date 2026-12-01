@@ -11,6 +11,7 @@ export interface SearchableSelectOption {
   value: string;
   label: string;
   meta?: string;
+  badge?: string;
   keywords?: string;
 }
 
@@ -87,7 +88,7 @@ export function SearchableSelect({
         .map((group) => ({
           ...group,
           options: group.options.filter((opt) =>
-            matchesSearchTokens(query, [group.label, opt.label, opt.meta, opt.keywords]),
+            matchesSearchTokens(query, [group.label, opt.label, opt.badge, opt.meta, opt.keywords]),
           ),
         }))
         .filter((group) => group.options.length > 0),
@@ -217,6 +218,11 @@ export function SearchableSelect({
                                     aria-hidden="true"
                                   />
                                   <span className="truncate">{opt.label}</span>
+                                  {opt.badge ? (
+                                    <span className="shrink-0 rounded-control border border-accent/60 bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold tracking-wide text-accent-ink">
+                                      {opt.badge}
+                                    </span>
+                                  ) : null}
                                 </span>
                                 {opt.meta ? (
                                   <span className="shrink-0 font-mono text-xs tabular-nums text-ink-muted">

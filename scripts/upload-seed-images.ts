@@ -3,12 +3,11 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { eq } from 'drizzle-orm';
-import { createDbConnection } from '../src/server/db/client';
 import { products } from '../src/server/db/schema';
 import { buildSeedImageUrl } from '../src/server/db/seed/seed-catalog';
 import { resolveStorageConfig } from '../src/server/storage/supabase-storage';
 import { SEED_IMAGE_PREFIX } from '../src/shared/constants';
-import { loadProjectEnv } from './lib/load-env';
+import { loadProjectEnv, withMigrationDb } from './lib/load-env';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
@@ -59,9 +58,8 @@ async function syncSeedProductUrls(
     return 0;
   }
 
-  const { sql, db } = createDbConnection(connectionString, { max: 1, idleTimeoutSeconds: 10 });
-  try {
-    return await db.transaction(async (tx) => {
+  return withMigrationDb(
+    (db) => db.transaction(async (tx) => {
       const seedRows = await tx
         .select({
           id: products.id,
@@ -92,10 +90,9 @@ async function syncSeedProductUrls(
         updatedCount += 1;
       }
       return updatedCount;
-    });
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+    }),
+    connectionString,
+  );
 }
 
 async function main(): Promise<void> {

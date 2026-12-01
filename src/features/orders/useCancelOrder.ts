@@ -26,7 +26,7 @@ export interface UseCancelOrderOptions {
 export function useCancelOrder({ onBoardUpdated, onUnauthorized }: UseCancelOrderOptions) {
   const queryClient = useQueryClient();
 
-  const mutation = useMutation({
+  const { isPending, mutateAsync } = useMutation({
     mutationFn: ({ orderId, accessToken }: CancelOrderVariables) =>
       apiFetch<OrderBoard>(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
         method: 'POST',
@@ -67,9 +67,9 @@ export function useCancelOrder({ onBoardUpdated, onUnauthorized }: UseCancelOrde
       accessToken: string | null | undefined,
       targetQueryKey: readonly [string, string, string, string],
     ): Promise<void> => {
-      if (!board || !board.canCancel || mutation.isPending) return;
+      if (!board || !board.canCancel || isPending) return;
       try {
-        await mutation.mutateAsync({
+        await mutateAsync({
           orderId: board.orderId,
           accessToken,
           targetQueryKey,
@@ -78,11 +78,11 @@ export function useCancelOrder({ onBoardUpdated, onUnauthorized }: UseCancelOrde
         // Error synced and toasted inside mutation onError.
       }
     },
-    [mutation],
+    [isPending, mutateAsync],
   );
 
   return {
-    isCancelling: mutation.isPending,
+    isCancelling: isPending,
     cancelOrder,
   };
 }

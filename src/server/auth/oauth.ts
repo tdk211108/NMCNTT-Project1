@@ -37,8 +37,8 @@ export interface FacebookPendingPayload {
   next: string;
 }
 
-export interface OAuthUserProfile {
-  provider: OAuthProvider;
+export interface OAuthUserProfile<TProvider extends OAuthProvider = OAuthProvider> {
+  provider: TProvider;
   providerAccountId: string;
   displayName: string;
   email: string | null;
@@ -290,7 +290,7 @@ export async function exchangeGoogleCode(
     credentials: OAuthCredentials;
   },
   fetchFn: typeof fetch = fetch,
-): Promise<OAuthUserProfile> {
+): Promise<OAuthUserProfile<'google'>> {
   const tokenRes = await fetchFn('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

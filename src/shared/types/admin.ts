@@ -1,4 +1,4 @@
-import type { CpuVendor, GpuSeriesKind, GpuVendor, OrderStage } from './common';
+import type { Category, CpuVendor, GpuSeriesKind, GpuVendor, OrderStage } from './common';
 
 export interface AdminCpuListItem {
   id: string;
@@ -129,4 +129,46 @@ export interface AdminResetResponse {
   productsRestored: number;
   imagesPurged: number;
   warnings: string[];
+}
+
+export interface AdminMonthlySummary {
+  totalOrders: number;
+  revenueVnd: number;
+  pendingAmountVnd: number;
+  pendingOrders: number;
+  totalProductsSold: number;
+}
+
+export interface AdminDailyRevenuePoint {
+  day: number;
+  dateLabel: string;
+  revenueVnd: number;
+  orderCount: number;
+}
+
+export interface AdminOrderStatusRow {
+  stage: OrderStage;
+  label: string;
+  orderCount: number;
+  totalVnd: number;
+}
+
+export interface AdminTopProductRow {
+  productId: string;
+  productName: string;
+  category: Category;
+  imageUrl: string | null;
+  soldQuantity: number;
+  revenueVnd: number;
+}
+
+export interface AdminDashboardStatsResponse {
+  month: number;
+  year: number;
+  monthLabel: string;
+  daysInMonth: number;
+  summary: AdminMonthlySummary;
+  dailyRevenue: AdminDailyRevenuePoint[];
+  statusBreakdown: AdminOrderStatusRow[];
+  topProducts: AdminTopProductRow[];
 }

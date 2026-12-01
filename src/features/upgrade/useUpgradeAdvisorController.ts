@@ -72,37 +72,26 @@ function parseOptionalBudget(raw: string): { value?: number; valid: boolean } {
   return { value: num, valid: true };
 }
 
-function buildUpgradeApiUrl(params: AppliedUpgradeParams): string {
-  const qs = new URLSearchParams({
-    category: params.category,
-    current: params.current,
-    sort: params.sort,
-  });
-  if (params.budgetVnd !== undefined) qs.set('budget', String(params.budgetVnd));
-  if (params.category === 'cpu' && params.sameSocketOnly) {
-    qs.set('sameSocketOnly', 'true');
-  }
-  if (params.vendors.length > 0) qs.set('vendor', params.vendors.join(','));
-  return `/api/tools/upgrade?${qs.toString()}`;
-}
+type UpgradeQueryStringParams = Pick<AppliedUpgradeParams, 'category'> &
+  Partial<Omit<AppliedUpgradeParams, 'category'>>;
 
-function buildUpgradePageUrl(params: {
-  category: Category;
-  current?: string;
-  budgetVnd?: number;
-  sameSocketOnly?: boolean;
-  vendors?: readonly ChipVendor[];
-  sort?: UpgradeSort;
-}): string {
+function buildUpgradeQueryString(params: UpgradeQueryStringParams, includeDefaultSort = false): string {
   const qs = new URLSearchParams({ category: params.category });
   if (params.current) qs.set('current', params.current);
+  if (includeDefaultSort && params.sort) qs.set('sort', params.sort);
   if (params.budgetVnd !== undefined) qs.set('budget', String(params.budgetVnd));
   if (params.category === 'cpu' && params.sameSocketOnly) {
     qs.set('sameSocketOnly', 'true');
   }
   if (params.vendors?.length) qs.set('vendor', params.vendors.join(','));
-  if (params.sort && params.sort !== 'recommended') qs.set('sort', params.sort);
-  return `/tools/upgrade?${qs.toString()}`;
+  if (!includeDefaultSort && params.sort && params.sort !== 'recommended') {
+    qs.set('sort', params.sort);
+  }
+  return qs.toString();
+}
+
+function buildUpgradePageUrl(params: UpgradeQueryStringParams): string {
+  return `/tools/upgrade?${buildUpgradeQueryString(params)}`;
 }
 
 export function useUpgradeAdvisorController(initial: UpgradeInitialParams) {
@@ -154,7 +143,7 @@ export function useUpgradeAdvisorController(initial: UpgradeInitialParams) {
 
   const recommendationQuery = useQuery({
     queryKey: ['upgrade', 'recommendations', applied],
-    queryFn: () => apiFetch<UpgradeResponse>(buildUpgradeApiUrl(applied!)),
+    queryFn: () => apiFetch<UpgradeResponse>(`/api/tools/upgrade?${buildUpgradeQueryString(applied!, true)}`),
     enabled: Boolean(applied),
   });
 

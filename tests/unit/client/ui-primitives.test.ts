@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, useState, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AlertDialog } from '@/components/ui/AlertDialog';
@@ -24,6 +24,23 @@ import {
 } from '@/features/home/components/FocusPullCarousel';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { ProductCard as ProductCardDto } from '@/shared/types';
+
+vi.mock('react', async (importOriginal) => {
+  const react = await importOriginal<typeof import('react')>();
+  return { ...react, useState: vi.fn(react.useState) };
+});
+
+function captureProps<Props>(render: () => ReactElement<Props> | null): Props {
+  const capture = vi.fn<(props: Props) => void>();
+  function Probe() {
+    const element = render();
+    if (element) capture(element.props);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Probe));
+  expect(capture).toHaveBeenCalledOnce();
+  return capture.mock.calls[0][0];
+}
 
 const SAMPLE_CARD: ProductCardDto = {
   id: 'cpu-amd-ryzen-7-9800x3d',
@@ -209,7 +226,7 @@ describe('UI primitives (icons, selectors, buttons, toasts, carousel, dialogs)',
     expect(flatChipHtml).toContain('data-sfx="toggle"');
 
     const demoBtnHtml = renderToStaticMarkup(
-      createElement(Button, { variant: 'demo' }, '[Demo Control]'),
+      createElement(Button, { variant: 'demo' }, '[Control]'),
     );
     expect(demoBtnHtml).not.toContain('mtx-cyber-btn');
     expect(demoBtnHtml).toContain('border-dashed');
@@ -313,5 +330,61 @@ describe('UI primitives (icons, selectors, buttons, toasts, carousel, dialogs)',
     expect(priceInputHtml).toContain('type="text"');
     expect(priceInputHtml).toContain('inputMode="numeric"');
     expect(priceInputHtml).toContain('value="20,000,000"');
+  });
+});
+
+describe('Native dialog dismissal and copy fallback', () => {
+  it('notifies the caller once for native cancel followed by close', () => {
+    const onClose = vi.fn();
+    const preventDefault = vi.fn();
+    const props = captureProps<{
+      onCancel: (event: { preventDefault: () => void }) => void;
+      onClose: () => void;
+    }>(() => Modal({ open: true, title: 'Test', onClose }));
+
+    props.onCancel({ preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+    props.onClose();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('resets the copied state after the clipboard API rejects and legacy copy succeeds', async () => {
+    vi.useFakeTimers();
+    const setCopied = vi.fn();
+    const onCopied = vi.fn();
+    const textarea = { setAttribute: vi.fn(), style: {}, select: vi.fn() };
+    const execCommand = vi.fn().mockReturnValue(true);
+    const removeChild = vi.fn();
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('Clipboard unavailable')) },
+    });
+    vi.stubGlobal('document', {
+      body: { appendChild: vi.fn(), removeChild },
+      createElement: vi.fn().mockReturnValue(textarea),
+      execCommand,
+    });
+
+    try {
+      vi.mocked(useState).mockReturnValueOnce([false, setCopied]);
+      const { onClick } = captureProps<{ onClick: () => void }>(() =>
+        AnimatedCopyButton({ textToCopy: 'ORDER-1234', onCopied }),
+      );
+
+      onClick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(execCommand).toHaveBeenCalledWith('copy');
+      expect(removeChild).toHaveBeenCalledWith(textarea);
+      expect(setCopied).toHaveBeenCalledExactlyOnceWith(true);
+      expect(onCopied).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(setCopied).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(setCopied).toHaveBeenLastCalledWith(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });

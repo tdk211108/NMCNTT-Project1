@@ -8,10 +8,10 @@ import { useAuthSession } from '@/features/auth/useAuthSession';
 import type { OrderWithToken } from '@/shared/types';
 import { saveOrderToken } from './order-tokens';
 
-export function useOrderLookupController(initialOrderId = '') {
+export function useOrderLookupController() {
   const router = useRouter();
   const { state: authState, actions: authActions } = useAuthSession();
-  const [orderId, setOrderId] = useState(initialOrderId);
+  const [orderId, setOrderId] = useState('');
   const [phone, setPhone] = useState('');
 
   const lookupMutation = useMutation({

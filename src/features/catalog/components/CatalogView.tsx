@@ -13,11 +13,7 @@ import { PRODUCT_SORT_OPTIONS } from '@/lib/pagination';
 import { useIsBelowLgViewport } from '@/lib/use-media-query';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
-import type { ChipVendor } from '@/shared/types';
-import {
-  groupProductsByVendor,
-  type useCatalogController,
-} from '../useCatalogController';
+import type { useCatalogController } from '../useCatalogController';
 import { CatalogFilterPanel, MobileFilterDrawer } from './MobileFilterDrawer';
 import { ProductCard } from './ProductCard';
 
@@ -34,11 +30,32 @@ export function CatalogView({ state, actions }: CatalogViewProps) {
 
   const { pageSize, pageByVendor, flatPage } = state;
 
+  const activeFilterChips = [
+    ...state.selectedVendors.map((vendor) => ({
+      key: `chip-vendor-${vendor}`,
+      label: vendor.toUpperCase(),
+      onRemove: () => actions.onToggleVendor(vendor),
+    })),
+    ...state.selectedSockets.map((socket) => ({
+      key: `chip-socket-${socket}`,
+      label: socket,
+      onRemove: () => actions.onToggleSocket(socket),
+    })),
+    ...state.selectedVramGb.map((gb) => ({
+      key: `chip-vram-${gb}`,
+      label: `${gb} GB`,
+      onRemove: () => actions.onToggleVram(gb),
+    })),
+    ...state.selectedAibBrands.map((brand) => ({
+      key: `chip-aib-${brand}`,
+      label: brand,
+      onRemove: () => actions.onToggleAibBrand(brand),
+    })),
+  ];
+  const minPrice = parsePriceInputDigits(state.priceMinInput);
+  const maxPrice = parsePriceInputDigits(state.priceMaxInput);
   const activeFilterCount =
-    state.selectedVendors.length +
-    state.selectedSockets.length +
-    state.selectedVramGb.length +
-    state.selectedAibBrands.length +
+    activeFilterChips.length +
     (state.priceMinInput.trim() ? 1 : 0) +
     (state.priceMaxInput.trim() ? 1 : 0) +
     (state.activeSeriesId ? 1 : 0);
@@ -158,62 +175,21 @@ export function CatalogView({ state, actions }: CatalogViewProps) {
 
           {activeFilterCount > 0 ? (
             <div className="mtx-no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-              {state.selectedVendors.map((vendor) => (
+              {activeFilterChips.map(({ key, label, onRemove }) => (
                 <button
-                  key={`chip-vendor-${vendor}`}
+                  key={key}
                   type="button"
-                  onClick={() => actions.onToggleVendor(vendor as ChipVendor)}
+                  onClick={onRemove}
                   className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-signal bg-surface-subtle px-2.5 font-mono text-xs font-semibold text-ink"
                 >
-                  <span>{vendor.toUpperCase()}</span>
+                  <span>{label}</span>
                   <X className="h-3 w-3 text-accent-ink" aria-hidden="true" />
                 </button>
               ))}
-              {state.selectedSockets.map((socket) => (
-                <button
-                  key={`chip-socket-${socket}`}
-                  type="button"
-                  onClick={() => actions.onToggleSocket(socket)}
-                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-signal bg-surface-subtle px-2.5 font-mono text-xs font-semibold text-ink"
-                >
-                  <span>{socket}</span>
-                  <X className="h-3 w-3 text-accent-ink" aria-hidden="true" />
-                </button>
-              ))}
-              {state.selectedVramGb.map((gb) => (
-                <button
-                  key={`chip-vram-${gb}`}
-                  type="button"
-                  onClick={() => actions.onToggleVram(gb)}
-                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-signal bg-surface-subtle px-2.5 font-mono text-xs font-semibold text-ink"
-                >
-                  <span>{gb} GB</span>
-                  <X className="h-3 w-3 text-accent-ink" aria-hidden="true" />
-                </button>
-              ))}
-              {state.selectedAibBrands.map((brand) => (
-                <button
-                  key={`chip-aib-${brand}`}
-                  type="button"
-                  onClick={() => actions.onToggleAibBrand(brand)}
-                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-signal bg-surface-subtle px-2.5 font-mono text-xs font-semibold text-ink"
-                >
-                  <span>{brand}</span>
-                  <X className="h-3 w-3 text-accent-ink" aria-hidden="true" />
-                </button>
-              ))}
-              {(parsePriceInputDigits(state.priceMinInput) !== null ||
-                parsePriceInputDigits(state.priceMaxInput) !== null) ? (
+              {minPrice !== null || maxPrice !== null ? (
                 <span className="inline-flex min-h-9 shrink-0 items-center rounded-control border border-border-strong bg-surface-subtle px-2.5 font-mono text-xs text-ink">
-                  {(() => {
-                    const minVal = parsePriceInputDigits(state.priceMinInput);
-                    return minVal !== null ? formatVnd(minVal) : '0 đ';
-                  })()}{' '}
-                  /{' '}
-                  {(() => {
-                    const maxVal = parsePriceInputDigits(state.priceMaxInput);
-                    return maxVal !== null ? formatVnd(maxVal) : 'Max';
-                  })()}
+                  {minPrice !== null ? formatVnd(minPrice) : '0 đ'} /{' '}
+                  {maxPrice !== null ? formatVnd(maxPrice) : 'Max'}
                 </span>
               ) : null}
               <button
@@ -299,7 +275,7 @@ export function CatalogView({ state, actions }: CatalogViewProps) {
                       totalItems={groupTotal}
                       pageSize={pageSize}
                       onPageChange={(nextPage) => {
-                        actions.onChangeVendorPage?.(group.vendor, nextPage);
+                        actions.onChangeVendorPage(group.vendor, nextPage);
                         scrollResultsIntoView(vendorSectionRefs.current[group.vendor]);
                       }}
                     />
@@ -308,42 +284,37 @@ export function CatalogView({ state, actions }: CatalogViewProps) {
               })}
             </div>
           ) : state.category === 'gpu' && state.groupedByVendor ? (
-            (() => {
-              const groupedPage = groupProductsByVendor(state.items, state.category);
-              return (
-                <div className="flex flex-col gap-8">
-                  {groupedPage.map((group) => (
-                    <section key={group.vendor} className="flex flex-col gap-3">
-                      <h2 className="font-display border-b-2 border-border-strong pb-2 text-lg font-bold text-ink">
-                        {group.vendor.toUpperCase()} ({group.items.length})
-                      </h2>
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                        {group.items.map((product) => (
-                          <ProductCard
-                            key={product.id}
-                            product={product}
-                            variant="catalog"
-                            onBuyNow={actions.onBuyNow}
-                            onAddToCart={actions.onAddToCart}
-                            onCompare={actions.onCompare}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                  <CatalogPagination
-                    scope="gpu"
-                    currentPage={flatPage}
-                    totalItems={state.total}
-                    pageSize={pageSize}
-                    onPageChange={(nextPage) => {
-                      actions.onChangeFlatPage?.(nextPage);
-                      scrollResultsIntoView();
-                    }}
-                  />
-                </div>
-              );
-            })()
+            <div className="flex flex-col gap-8">
+              {state.groupedByVendor.map((group) => (
+                <section key={group.vendor} className="flex flex-col gap-3">
+                  <h2 className="font-display border-b-2 border-border-strong pb-2 text-lg font-bold text-ink">
+                    {group.vendor.toUpperCase()} ({group.items.length})
+                  </h2>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                    {group.items.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        variant="catalog"
+                        onBuyNow={actions.onBuyNow}
+                        onAddToCart={actions.onAddToCart}
+                        onCompare={actions.onCompare}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+              <CatalogPagination
+                scope="gpu"
+                currentPage={flatPage}
+                totalItems={state.total}
+                pageSize={pageSize}
+                onPageChange={(nextPage) => {
+                  actions.onChangeFlatPage(nextPage);
+                  scrollResultsIntoView();
+                }}
+              />
+            </div>
           ) : (
             <div className="flex flex-col gap-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
@@ -364,7 +335,7 @@ export function CatalogView({ state, actions }: CatalogViewProps) {
                 totalItems={state.total}
                 pageSize={pageSize}
                 onPageChange={(nextPage) => {
-                  actions.onChangeFlatPage?.(nextPage);
+                  actions.onChangeFlatPage(nextPage);
                   scrollResultsIntoView();
                 }}
               />

@@ -71,10 +71,10 @@ export async function requireOrderViewer(
   request: NextRequest,
   orderId: string,
   db?: DbClient,
-): Promise<void> {
+): Promise<'admin' | 'customer' | 'token'> {
   const session = await getSessionUser(request);
   if (session?.role === 'admin') {
-    return;
+    return 'admin';
   }
   if (session?.role === 'customer') {
     const resolvedDb = db ?? getDb();
@@ -84,11 +84,12 @@ export async function requireOrderViewer(
       .where(eq(orders.id, orderId))
       .limit(1);
     if (owned && owned.userId === session.id) {
-      return;
+      return 'customer';
     }
   }
   const bearer = extractBearerToken(request);
   if (!bearer || !(await verifyOrderAccessToken(bearer, orderId))) {
     throw new AppError('UNAUTHORIZED');
   }
+  return 'token';
 }

@@ -2,7 +2,7 @@ export type ThemeMode = 'dark' | 'light';
 
 export const THEME_STORAGE_KEY = 'coreraster-theme';
 export const DEFAULT_THEME_MODE: ThemeMode = 'dark';
-export const THEME_CHANGE_EVENT = 'coreraster-theme-change';
+const THEME_CHANGE_EVENT = 'coreraster-theme-change';
 
 /** Parse persisted theme string strictly; falls back to dark mode. */
 export function parseStoredTheme(value: unknown): ThemeMode {

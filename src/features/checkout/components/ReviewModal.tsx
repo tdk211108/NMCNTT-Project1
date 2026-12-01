@@ -1,10 +1,10 @@
-import { Badge } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { StoredCheckoutAttempt } from '../attempt-storage';
+import { OrderTotalsRows } from './CheckoutSummaryParts';
 
 export interface ReviewModalProps {
   attempt: StoredCheckoutAttempt | null;
@@ -66,37 +66,7 @@ export function ReviewModal({
               </span>
             </div>
           ))}
-          <div className="mt-1 flex justify-between border-t border-border pt-2">
-            <span className="text-ink-muted">{VI_MESSAGES.cart.subtotal}</span>
-            <span
-              data-testid={TEST_IDS.checkout.reviewSubtotal}
-              className="font-mono font-medium tabular-nums text-ink"
-            >
-              {formatVnd(prepared.quote.subtotalVnd)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-ink-muted">{VI_MESSAGES.cart.shippingFee}</span>
-            <span
-              data-testid={TEST_IDS.checkout.reviewShipping}
-              className="font-mono font-medium tabular-nums text-ink"
-            >
-              {prepared.quote.freeShipping ? (
-                <Badge variant="success">{VI_MESSAGES.common.freeShippingLabel}</Badge>
-              ) : (
-                formatVnd(prepared.quote.shippingFeeVnd)
-              )}
-            </span>
-          </div>
-          <div className="mt-1 flex justify-between border-t-2 border-border pt-2 font-bold text-ink">
-            <span>{VI_MESSAGES.cart.total}</span>
-            <span
-              data-testid={TEST_IDS.checkout.reviewTotal}
-              className="font-mono tabular-nums text-accent-ink"
-            >
-              {formatVnd(prepared.quote.totalVnd)}
-            </span>
-          </div>
+          <OrderTotalsRows variant="review" totals={prepared.quote} />
         </div>
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

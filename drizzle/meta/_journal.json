@@ -57,6 +57,27 @@
       "when": 1795693190317,
       "tag": "0007_slow_marvel_boy",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796043724495,
+      "tag": "0008_pale_professor_monster",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796046744450,
+      "tag": "0009_curvy_solo",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796046754682,
+      "tag": "0010_handy_mulholland_black",
+      "breakpoints": true
     }
   ]
 }

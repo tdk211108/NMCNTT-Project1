@@ -4,7 +4,6 @@ import { NextRequest } from 'next/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   createAdminSessionUser,
-  isAdminRequest,
   readCookieFromRequest,
   requireAdmin,
   signSessionToken,
@@ -58,11 +57,9 @@ describe('infra/auth & security', () => {
 
     expect(readCookieFromRequest(reqWithCookie, AUTH_SESSION_COOKIE)).toBe(token);
     expect(extractBearerToken(reqWithCookie)).toBe('order-jwt-123');
-    expect(await isAdminRequest(reqWithCookie)).toBe(true);
     await expect(requireAdmin(reqWithCookie)).resolves.toMatchObject({ role: 'admin' });
 
     const anonReq = new NextRequest('https://shop.example.com/api/admin/products');
-    expect(await isAdminRequest(anonReq)).toBe(false);
     await expect(requireAdmin(anonReq)).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
   });
 

@@ -1,5 +1,4 @@
 import { and, eq, notInArray, sql } from 'drizzle-orm';
-import { createDbConnection } from '../src/server/db/client';
 import { cpuSpecs, gpuSeries, gpuVariants, legacyCpus, products } from '../src/server/db/schema';
 import { RETAIL_GPU_SERIES_SEEDS } from '../src/server/db/seed/data/gpu-series';
 import { GPU_VARIANT_SEEDS } from '../src/server/db/seed/data/gpu-variants';
@@ -13,9 +12,9 @@ import {
   buildLegacyGpuSeriesSeedRows,
   buildProductSeedRows,
   buildRetailGpuSeriesSeedRows,
-  resolveSeedStorageConfig,
 } from '../src/server/db/seed/seed-catalog';
-import { loadProjectEnv } from './lib/load-env';
+import { resolvePublicStorageConfig } from '../src/server/storage/supabase-storage';
+import { loadProjectEnv, withMigrationDb } from './lib/load-env';
 
 /**
  * Non-destructively upserts all seed hardware into an existing database while preserving
@@ -24,18 +23,8 @@ import { loadProjectEnv } from './lib/load-env';
 async function main(): Promise<void> {
   loadProjectEnv();
 
-  const connectionString = (process.env.DATABASE_URL_MIGRATIONS ?? '').trim();
-  if (!connectionString) {
-    throw new Error('DATABASE_URL_MIGRATIONS must be set in .env.');
-  }
-
-  const storage = resolveSeedStorageConfig();
-  const { sql: pgSql, db } = createDbConnection(connectionString, {
-    max: 1,
-    idleTimeoutSeconds: 10,
-  });
-
-  try {
+  await withMigrationDb(async (db) => {
+    const storage = resolvePublicStorageConfig();
     const now = new Date();
     await db.transaction(async (tx) => {
       // Remove stale seed legacy entries first so items promoted to retail never overlap legacy tables.
@@ -184,9 +173,7 @@ async function main(): Promise<void> {
     console.log(
       `Synced seed catalog cleanly: ${RETAIL_CPU_SEEDS.length} retail CPUs, ${RETAIL_GPU_SERIES_SEEDS.length} retail GPU series, ${GPU_VARIANT_SEEDS.length} GPU variants, ${LEGACY_CPU_SEEDS.length} legacy CPUs, ${LEGACY_GPU_SERIES_SEEDS.length} legacy GPUs.`,
     );
-  } finally {
-    await pgSql.end({ timeout: 5 });
-  }
+  });
 }
 
 main().catch((err) => {

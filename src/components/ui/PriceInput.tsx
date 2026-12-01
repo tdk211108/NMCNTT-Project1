@@ -26,12 +26,11 @@ function mergeRefs<T>(localRef: { current: T | null }, externalRef?: Ref<T>) {
 export function PriceInput({
   value,
   onValueChange,
-  onChange,
   ref,
   inputMode = 'numeric',
   autoComplete = 'off',
   ...rest
-}: PriceInputProps & { onChange?: (event: ChangeEvent<HTMLInputElement>) => void }) {
+}: PriceInputProps) {
   const innerRef = useRef<HTMLInputElement>(null);
   const rafRef = useRef<number | null>(null);
 
@@ -54,7 +53,6 @@ export function PriceInput({
 
       const formatted = formatCommaNumberInput(el.value);
       onValueChange(formatted);
-      onChange?.(event);
 
       if (digitsBeforeCaret !== null && typeof window !== 'undefined') {
         if (rafRef.current !== null) {
@@ -82,7 +80,7 @@ export function PriceInput({
         });
       }
     },
-    [onChange, onValueChange],
+    [onValueChange],
   );
 
   return (

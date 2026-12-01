@@ -10,7 +10,7 @@ import {
 } from './e2e-constants';
 
 const TRUNCATE_E2E_ALL_SQL =
-  'TRUNCATE TABLE order_status_events, order_items, orders, gpu_variants, cpu_specs, products, gpu_series, legacy_cpus, auth_failures, email_otps, oauth_accounts, users RESTART IDENTITY CASCADE';
+  'TRUNCATE TABLE product_comments, order_status_events, order_items, orders, gpu_variants, cpu_specs, products, gpu_series, legacy_cpus, auth_failures, email_otps, oauth_accounts, users RESTART IDENTITY CASCADE';
 
 function assertSafeLocalDbUrl(url: string): string {
   const trimmed = url.trim();

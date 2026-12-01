@@ -13,9 +13,10 @@ import Link from 'next/link';
 import { AlertDialog } from '@/components/ui/AlertDialog';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { Badge, Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { OrderTotalsRows } from '@/features/checkout/components/CheckoutSummaryParts';
 import { formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
@@ -273,9 +274,9 @@ export function CartView({ state, actions }: CartViewProps) {
           testId={TEST_IDS.cart.emptyNotice}
           title={VI_MESSAGES.cart.empty}
           action={
-            <Link href="/cpu">
-              <Button variant="primary">{VI_MESSAGES.common.backToStore}</Button>
-            </Link>
+            <ButtonLink href="/cpu" variant="primary">
+              {VI_MESSAGES.common.backToStore}
+            </ButtonLink>
           }
         />
       ) : (
@@ -373,38 +374,11 @@ export function CartView({ state, actions }: CartViewProps) {
                   {state.totalQuantity}
                 </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-ink-muted">{VI_MESSAGES.cart.subtotal}</span>
-                <span
-                  data-testid={TEST_IDS.cart.subtotal}
-                  className="font-mono font-semibold tabular-nums text-ink"
-                >
-                  {formatVnd(state.subtotalVnd)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-ink-muted">{VI_MESSAGES.cart.shippingFee}</span>
-                <span
-                  data-testid={TEST_IDS.cart.shipping}
-                  className="font-mono font-medium tabular-nums text-ink"
-                >
-                  {state.freeShipping ? (
-                    <Badge variant="success">{VI_MESSAGES.common.freeShippingLabel}</Badge>
-                  ) : (
-                    formatVnd(state.shippingFeeVnd)
-                  )}
-                </span>
-              </div>
-              <p className="text-xs text-ink-muted">{VI_MESSAGES.cart.freeShippingHint}</p>
-              <div className="flex justify-between border-t-2 border-border pt-3 text-base font-bold">
-                <span className="text-ink">{VI_MESSAGES.cart.total}</span>
-                <span
-                  data-testid={TEST_IDS.cart.total}
-                  className="font-mono tabular-nums text-accent-ink"
-                >
-                  {formatVnd(state.totalVnd)}
-                </span>
-              </div>
+              <OrderTotalsRows
+                variant="cart"
+                totals={state}
+                beforeTotal={<p className="text-xs text-ink-muted">{VI_MESSAGES.cart.freeShippingHint}</p>}
+              />
               <Button
                 variant="primary"
                 size="lg"

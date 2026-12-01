@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import { showToast } from '@/components/ui/toast-store';
-import { ApiClientError, apiFetch } from '@/lib/api-client';
+import { ApiClientError, apiFetch, apiUpload } from '@/lib/api-client';
 import { formatDateTimeVi, formatExactWatts, formatNumberVi, formatVnd } from '@/lib/format';
 import {
   DEFAULT_OPENGRAPH_IMAGES,
@@ -64,6 +64,26 @@ describe('client lib/format, lib/safe-storage and lib/api-client', () => {
     expect(matchesSearchTokens('   ', ['anything'])).toBe(true);
   });
 
+  it('reads persisted values when the storage quota is full', () => {
+    const getItem = vi.fn().mockReturnValue('persisted');
+    const setItem = vi.fn(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+    vi.stubGlobal('window', { localStorage: { getItem, setItem, removeItem: vi.fn() } });
+
+    try {
+      expect(safeLocalStorage.getItem('quota-test')).toBe('persisted');
+      expect(getItem).toHaveBeenCalledWith('quota-test');
+      expect(setItem).not.toHaveBeenCalled();
+
+      safeLocalStorage.setItem('quota-test', 'new value');
+      expect(safeLocalStorage.getItem('quota-test')).toBe('new value');
+    } finally {
+      safeLocalStorage.removeItem('quota-test');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('provides memory fallback when browser storage is absent and resets invalid persisted JSON', () => {
     safeLocalStorage.setItem('k1', 'v1');
     expect(safeLocalStorage.getItem('k1')).toBe('v1');
@@ -84,6 +104,28 @@ describe('client lib/format, lib/safe-storage and lib/api-client', () => {
       JSON.stringify({ state: { items: [{ productId: 'BAD!ID', quantity: 999 }] }, version: 1 }),
     );
     expect(cartPersist.getItem('bad-schema')).toBeNull();
+  });
+
+  it('uploads multipart files with required JSON and no default request timeout', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ imageUrl: '/product.webp' }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const file = new File(['image'], 'product.webp', { type: 'image/webp' });
+
+    try {
+      await expect(apiUpload('/api/admin/images', file)).resolves.toEqual({ imageUrl: '/product.webp' });
+      const [url, request] = fetchSpy.mock.calls[0];
+      expect(url).toBe('/api/admin/images');
+      expect(request?.method).toBe('POST');
+      expect(request?.credentials).toBe('same-origin');
+      expect(request?.signal).toBeUndefined();
+      expect(new Headers(request?.headers).has('Content-Type')).toBe(false);
+      expect(request?.body).toBeInstanceOf(FormData);
+      expect((request?.body as FormData).get('file')).toEqual(file);
+      await expect(apiUpload('/api/admin/images', file)).rejects.toBeInstanceOf(SyntaxError);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('maps aborted or timed-out fetch requests to a 408 ApiClientError in Vietnamese', async () => {

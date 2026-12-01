@@ -3,7 +3,7 @@ import 'server-only';
 import type { ZodError } from 'zod';
 import type { ApiError, ErrorCode } from '@/shared/types';
 
-export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
+const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
   EMPTY_CART: 400,
   CART_LIMIT_EXCEEDED: 400,
@@ -18,6 +18,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   ORDER_COMPLETED: 409,
   ORDER_CANCELLED: 409,
   ORDER_CANCEL_NOT_ALLOWED: 409,
+  COMMENT_NOT_ELIGIBLE: 403,
+  FORBIDDEN: 403,
   HAS_VARIANTS: 409,
   DUPLICATE_NAME: 409,
   USERNAME_TAKEN: 409,
@@ -51,6 +53,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ORDER_COMPLETED: 'Đơn hàng đã hoàn tất và không thể chuyển tiếp.',
   ORDER_CANCELLED: 'Đơn hàng đã bị hủy và không thể tiếp tục xử lý.',
   ORDER_CANCEL_NOT_ALLOWED: 'Chỉ có thể hủy đơn hàng khi còn ở bước Đã đặt hàng.',
+  COMMENT_NOT_ELIGIBLE:
+    'Chỉ khách hàng đã mua và nhận hàng thành công mới có thể bình luận sản phẩm này.',
+  FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   HAS_VARIANTS: 'Vui lòng xóa các biến thể AIB trước',
   DUPLICATE_NAME: 'Tên linh kiện đã tồn tại trong danh mục đang hoạt động.',
   USERNAME_TAKEN: 'Tên đăng nhập đã được sử dụng.',

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { MAX_PRICE_VND, SERIES_ID_REGEX } from '../constants';
 import { normalizeWhitespaceNfc } from './checkout';
 
-export const imageRefSchema = z.discriminatedUnion('kind', [
+const imageRefSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('url'),
     url: z.url().refine((u) => u.startsWith('https://'), 'URL ảnh phải dùng https://'),
@@ -131,30 +131,32 @@ const gpuSeriesCommonShape = {
   tbpW: z.number().int().positive(),
 };
 
-const gpuSeriesRetailOnlyShape = {
+const gpuSeriesRetailSpecShape = {
   cores: z.number().int().positive(),
   baseClockMhz: z.number().int().positive(),
   boostClockMhz: z.number().int().positive(),
   memoryType: z.string().transform(normalizeWhitespaceNfc).pipe(z.string().min(2)),
   busWidthBit: z.number().int().positive(),
-  passmarkRaw: z.number().int().positive(),
-  passmarkSource: z.string().transform(normalizeWhitespaceNfc).default('PassMark'),
 };
 
-const optionalPassmarkRaw = z.number().int().positive().nullable().optional();
-const optionalPassmarkSource = z
+const requiredPassmarkRaw = z.number().int().positive();
+const nullablePassmarkRaw = requiredPassmarkRaw.nullable();
+const nullablePassmarkSource = z
   .string()
   .transform(normalizeWhitespaceNfc)
   .pipe(z.string().min(1).max(100))
-  .nullable()
-  .optional();
+  .nullable();
+const optionalPassmarkRaw = nullablePassmarkRaw.optional();
+const optionalPassmarkSource = nullablePassmarkSource.optional();
 
 export const adminGpuSeriesInputSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('retail'),
       ...gpuSeriesCommonShape,
-      ...gpuSeriesRetailOnlyShape,
+      ...gpuSeriesRetailSpecShape,
+      passmarkRaw: requiredPassmarkRaw,
+      passmarkSource: z.string().transform(normalizeWhitespaceNfc).default('PassMark'),
     })
     .superRefine((v, ctx) => {
       if (v.boostClockMhz < v.baseClockMhz) {
@@ -176,13 +178,9 @@ export const adminGpuSeriesInputSchema = z.discriminatedUnion('kind', [
 export const adminGpuSeriesPatchSchema = z
   .object({
     ...gpuSeriesCommonShape,
-    ...gpuSeriesRetailOnlyShape,
-    passmarkRaw: z.number().int().positive().nullable(),
-    passmarkSource: z
-      .string()
-      .transform(normalizeWhitespaceNfc)
-      .pipe(z.string().min(1).max(100))
-      .nullable(),
+    ...gpuSeriesRetailSpecShape,
+    passmarkRaw: nullablePassmarkRaw,
+    passmarkSource: nullablePassmarkSource,
   })
   .partial()
   .strict();

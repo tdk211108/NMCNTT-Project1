@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { Badge, Card, orderStatusBadgeVariant } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
 import { formatDateTimeVi, formatVnd } from '@/lib/format';
@@ -31,9 +31,9 @@ export function MyOrdersView({ state, actions }: MyOrdersViewProps) {
               <Button variant="primary" onClick={actions.onOpenLogin}>
                 {VI_MESSAGES.nav.login}
               </Button>
-              <Link href="/orders/lookup">
-                <Button variant="outline">{VI_MESSAGES.orders.myOrdersCodeLookupLink}</Button>
-              </Link>
+              <ButtonLink href="/orders/lookup" variant="outline">
+                {VI_MESSAGES.orders.myOrdersCodeLookupLink}
+              </ButtonLink>
             </div>
           }
         />
@@ -48,9 +48,9 @@ export function MyOrdersView({ state, actions }: MyOrdersViewProps) {
         <EmptyState
           title={VI_MESSAGES.admin.navOrders}
           action={
-            <Link href="/admin/orders">
-              <Button variant="primary">{VI_MESSAGES.admin.navOrders}</Button>
-            </Link>
+            <ButtonLink href="/admin/orders" variant="primary">
+              {VI_MESSAGES.admin.navOrders}
+            </ButtonLink>
           }
         />
       </div>
@@ -67,11 +67,9 @@ export function MyOrdersView({ state, actions }: MyOrdersViewProps) {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold text-ink">{VI_MESSAGES.orders.myOrdersTitle}</h1>
-        <Link href="/orders/lookup">
-          <Button variant="outline" size="sm">
-            {VI_MESSAGES.orders.myOrdersCodeLookupLink}
-          </Button>
-        </Link>
+        <ButtonLink href="/orders/lookup" variant="outline" size="sm">
+          {VI_MESSAGES.orders.myOrdersCodeLookupLink}
+        </ButtonLink>
       </div>
 
       {state.isLoading ? (
@@ -90,9 +88,9 @@ export function MyOrdersView({ state, actions }: MyOrdersViewProps) {
           testId={TEST_IDS.orders.myOrdersEmpty}
           title={VI_MESSAGES.orders.myOrdersEmpty}
           action={
-            <Link href="/cpu">
-              <Button variant="primary">{VI_MESSAGES.common.backToStore}</Button>
-            </Link>
+            <ButtonLink href="/cpu" variant="primary">
+              {VI_MESSAGES.common.backToStore}
+            </ButtonLink>
           }
         />
       ) : isMobile ? (
@@ -124,11 +122,9 @@ export function MyOrdersView({ state, actions }: MyOrdersViewProps) {
                 <span className="font-mono text-base font-bold tabular-nums text-ink">
                   {formatVnd(order.totalVnd)}
                 </span>
-                <Link href={`/orders/${order.orderId}`}>
-                  <Button variant="outline" size="sm" className="min-h-10">
-                    {VI_MESSAGES.orders.myOrdersViewDetail}
-                  </Button>
-                </Link>
+                <ButtonLink href={`/orders/${order.orderId}`} variant="outline" size="sm" className="min-h-10">
+                  {VI_MESSAGES.orders.myOrdersViewDetail}
+                </ButtonLink>
               </div>
             </Card>
           ))}
@@ -168,11 +164,9 @@ export function MyOrdersView({ state, actions }: MyOrdersViewProps) {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link href={`/orders/${order.orderId}`}>
-                        <Button variant="outline" size="sm">
-                          {VI_MESSAGES.orders.myOrdersViewDetail}
-                        </Button>
-                      </Link>
+                      <ButtonLink href={`/orders/${order.orderId}`} variant="outline" size="sm">
+                        {VI_MESSAGES.orders.myOrdersViewDetail}
+                      </ButtonLink>
                     </td>
                   </tr>
                 ))}

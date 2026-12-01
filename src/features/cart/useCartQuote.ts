@@ -7,10 +7,7 @@ import type { CartQuote } from '@/shared/types';
 import { useCartStore } from './store';
 
 /** Queries `/api/cart/quote` for the current cart and syncs normalized line prices back into the store. */
-export function useCartQuote(
-  queryScope: 'cart' | 'checkout',
-  options?: { requireItems?: boolean },
-) {
+export function useCartQuote(queryScope: 'cart' | 'checkout') {
   const items = useCartStore((s) => s.items);
   const hasHydrated = useCartStore((s) => s.hasHydrated);
   const applyServerQuote = useCartStore((s) => s.applyServerQuote);
@@ -21,8 +18,6 @@ export function useCartQuote(
     knownUnitPriceVnd: item.lastKnownUnitPriceVnd,
   }));
 
-  const enabled = hasHydrated && (!options?.requireItems || items.length > 0);
-
   const quoteQuery = useQuery({
     queryKey: [queryScope, 'quote', quotePayload],
     queryFn: () =>
@@ -30,7 +25,7 @@ export function useCartQuote(
         method: 'POST',
         json: { items: quotePayload },
       }),
-    enabled,
+    enabled: hasHydrated && items.length > 0,
     staleTime: 0,
   });
 

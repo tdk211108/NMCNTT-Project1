@@ -456,7 +456,6 @@ export function AuthModal() {
             onSuccess={() => handleTabChange('login')}
             onBackToLogin={() => handleTabChange('login')}
             onResetErrors={() => actions.resetErrors()}
-            onFormKeyDown={submitFormOnEnterExcludingButtons}
           />
         ) : (
           <FacebookEmailVerifyForm
@@ -470,7 +469,6 @@ export function AuthModal() {
             }}
             onCancel={resetFormsAndClose}
             onResetErrors={() => actions.resetErrors()}
-            onFormKeyDown={submitFormOnEnterExcludingButtons}
           />
         )}
       </div>

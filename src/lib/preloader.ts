@@ -295,7 +295,7 @@ export async function preloadEssentialAssets({
       ? queryClient
           .prefetchQuery({
             queryKey: ['products', 'featured', 'landing'],
-            queryFn: () => apiFetch<FeaturedProductsResponse>('/api/products/featured?preset=landing'),
+            queryFn: () => apiFetch<FeaturedProductsResponse>('/api/products/featured'),
           })
           .catch(() => undefined)
       : Promise.resolve();

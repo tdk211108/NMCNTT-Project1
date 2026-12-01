@@ -115,6 +115,7 @@ export interface PrepareResponse {
 }
 
 export interface OrderItemView {
+  productId: string;
   productName: string;
   category: Category;
   imageUrl: string | null;

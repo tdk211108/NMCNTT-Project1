@@ -54,7 +54,7 @@ export async function clearOrdersAndUsers(): Promise<void> {
   if (isExternalTarget()) return;
   const sql = postgres(assertSafeLocalUrl(E2E_DB_URL), { max: 1, idle_timeout: 5 });
   try {
-    await sql`TRUNCATE TABLE order_status_events, order_items, orders, auth_failures, email_otps, oauth_accounts, users RESTART IDENTITY CASCADE`;
+    await sql`TRUNCATE TABLE product_comments, order_status_events, order_items, orders, auth_failures, email_otps, oauth_accounts, users RESTART IDENTITY CASCADE`;
   } finally {
     await sql.end();
   }

@@ -14,51 +14,40 @@ function readBrowserStorage(type: 'local' | 'session'): Storage | null {
   if (typeof window === 'undefined') {
     return null;
   }
-  try {
-    const store = type === 'local' ? window.localStorage : window.sessionStorage;
-    const probeKey = '__coreraster_probe__';
-    store.setItem(probeKey, '1');
-    store.removeItem(probeKey);
-    return store;
-  } catch {
-    return null;
-  }
+  return type === 'local' ? window.localStorage : window.sessionStorage;
 }
 
 function createSafeStateStorage(type: 'local' | 'session'): SyncStateStorage {
   const fallback = type === 'local' ? memoryLocal : memorySession;
+  const pendingChanges = new Set<string>();
   return {
     getItem(name: string): string | null {
-      const store = readBrowserStorage(type);
-      if (store) {
+      if (!pendingChanges.has(name)) {
         try {
-          return store.getItem(name);
+          const store = readBrowserStorage(type);
+          if (store) return store.getItem(name);
         } catch {
-          // Fall through to memory fallback if private mode throws mid-session.
+          // Use the last in-memory value when browser storage cannot be read.
         }
       }
       return fallback.get(name) ?? null;
     },
     setItem(name: string, value: string): void {
       fallback.set(name, value);
-      const store = readBrowserStorage(type);
-      if (store) {
-        try {
-          store.setItem(name, value);
-        } catch {
-          // Keep in-memory fallback when quota is exceeded.
-        }
+      try {
+        readBrowserStorage(type)?.setItem(name, value);
+        pendingChanges.delete(name);
+      } catch {
+        pendingChanges.add(name);
       }
     },
     removeItem(name: string): void {
       fallback.delete(name);
-      const store = readBrowserStorage(type);
-      if (store) {
-        try {
-          store.removeItem(name);
-        } catch {
-          // Ignore storage removal failures.
-        }
+      try {
+        readBrowserStorage(type)?.removeItem(name);
+        pendingChanges.delete(name);
+      } catch {
+        pendingChanges.add(name);
       }
     },
   };

@@ -6,8 +6,7 @@ import { showToast } from '@/components/ui/toast-store';
 import { apiFetch } from '@/lib/api-client';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { AdminGpuSeriesItem, GpuSeriesKind, GpuVendor } from '@/shared/types';
-import { AUTH_SESSION_QUERY_KEY } from '@/features/auth/useAuthSession';
-import { handleAdminApiError } from './admin-error';
+import { adminApiFetch, handleAdminApiError, invalidateAdminCatalogCaches } from './admin-error';
 
 export interface GpuSeriesFormState {
   mode: 'create' | 'edit';
@@ -71,11 +70,8 @@ export function useAdminGpuSeriesController() {
 
   const seriesQuery = useQuery({
     queryKey: ['admin', 'gpu-series', kind],
-    queryFn: () => apiFetch<AdminGpuSeriesItem[]>(`/api/admin/gpu-series?kind=${kind}`),
+    queryFn: () => adminApiFetch<AdminGpuSeriesItem[]>(queryClient, `/api/admin/gpu-series?kind=${kind}`),
   });
-
-  const invalidateSession = () =>
-    queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
 
   const saveMutation = useMutation({
     mutationFn: async (current: GpuSeriesFormState) => {
@@ -121,15 +117,10 @@ export function useAdminGpuSeriesController() {
     },
     onSuccess: async () => {
       setForm(null);
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'gpu-series'] });
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
-      await queryClient.invalidateQueries({ queryKey: ['products'] });
-      await queryClient.invalidateQueries({ queryKey: ['psu'] });
-      await queryClient.invalidateQueries({ queryKey: ['upgrade'] });
-      await queryClient.invalidateQueries({ queryKey: ['combo'] });
+      await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.saveSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   const deleteMutation = useMutation({
@@ -138,13 +129,10 @@ export function useAdminGpuSeriesController() {
         method: 'DELETE',
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'gpu-series'] });
-      await queryClient.invalidateQueries({ queryKey: ['psu'] });
-      await queryClient.invalidateQueries({ queryKey: ['upgrade'] });
-      await queryClient.invalidateQueries({ queryKey: ['combo'] });
+      await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.deleteSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   return {
@@ -153,6 +141,7 @@ export function useAdminGpuSeriesController() {
       items: seriesQuery.data ?? [],
       form,
       isLoading: seriesQuery.isLoading,
+      errorMessage: seriesQuery.error?.message ?? null,
       isSaving: saveMutation.isPending,
       isDeleting: deleteMutation.isPending,
     },
@@ -170,7 +159,7 @@ export function useAdminGpuSeriesController() {
         if (!form || saveMutation.isPending) return;
         saveMutation.mutate(form);
       },
-      onDelete: (id: string) => deleteMutation.mutate(id),
+      onDelete: (id: string) => deleteMutation.mutateAsync(id),
     },
   };
 }

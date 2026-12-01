@@ -7,7 +7,7 @@ import type { FeaturedProductsResponse } from '@/shared/types';
 export function useHomeController() {
   const featuredQuery = useQuery({
     queryKey: ['products', 'featured', 'landing'],
-    queryFn: () => apiFetch<FeaturedProductsResponse>('/api/products/featured?preset=landing'),
+    queryFn: () => apiFetch<FeaturedProductsResponse>('/api/products/featured'),
   });
 
   return {

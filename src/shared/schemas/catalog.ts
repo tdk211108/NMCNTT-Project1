@@ -2,12 +2,15 @@ import { z } from 'zod';
 import {
   COMBO_MAX_BUDGET_VND,
   COMBO_MIN_BUDGET_VND,
+  COMMENT_MAX_LEN,
+  COMMENT_MIN_LEN,
   MAX_PRICE_VND,
   PRODUCT_ID_MAX_LEN,
   PRODUCT_ID_REGEX,
   SEARCH_SUGGEST_MAX_LEN,
   SEARCH_SUGGEST_MIN_LEN,
   SERIES_ID_REGEX,
+  VENDOR_ORDER_BY_CATEGORY,
 } from '../constants';
 
 export const productIdSchema = z
@@ -18,8 +21,8 @@ export const productIdSchema = z
   .regex(PRODUCT_ID_REGEX, 'Invalid product ID');
 
 export const categorySchema = z.enum(['cpu', 'gpu']);
-export const chipVendorSchema = z.enum(['intel', 'amd', 'nvidia']);
-export const productSortSchema = z.enum(['default', 'price_asc', 'price_desc', 'score_desc']);
+const chipVendorSchema = z.enum(['intel', 'amd', 'nvidia']);
+const productSortSchema = z.enum(['default', 'price_asc', 'price_desc', 'score_desc']);
 
 export const searchSuggestQuerySchema = z.object({
   q: z.string().trim().min(SEARCH_SUGGEST_MIN_LEN).max(SEARCH_SUGGEST_MAX_LEN),
@@ -31,10 +34,9 @@ function addInvalidVendorIssues(
   ctx: z.RefinementCtx,
 ): void {
   if (!vendors?.length) return;
-  const allowed =
-    category === 'cpu' ? new Set(['intel', 'amd']) : new Set(['nvidia', 'amd', 'intel']);
+  const allowed: readonly string[] = VENDOR_ORDER_BY_CATEGORY[category];
   for (const v of vendors) {
-    if (!allowed.has(v)) {
+    if (!allowed.includes(v)) {
       ctx.addIssue({
         code: 'custom',
         path: ['vendor'],
@@ -44,7 +46,7 @@ function addInvalidVendorIssues(
   }
 }
 
-export const vendorPagesSchema = z
+const vendorPagesSchema = z
   .object({
     intel: z.number().int().min(1).optional(),
     amd: z.number().int().min(1).optional(),
@@ -119,7 +121,7 @@ export const psuEstimateQuerySchema = z.object({
   gpu: z.string().trim().min(1),
 });
 
-export const comboPurposeSchema = z.enum(['gaming_aaa', 'esport', 'work_ai']);
+const comboPurposeSchema = z.enum(['gaming_aaa', 'esport', 'work_ai']);
 
 export const comboQuerySchema = z.object({
   budgetVnd: z.number().int().min(COMBO_MIN_BUDGET_VND).max(COMBO_MAX_BUDGET_VND),
@@ -128,7 +130,7 @@ export const comboQuerySchema = z.object({
   gpuVendor: z.enum(['nvidia', 'amd', 'intel']).optional(),
 });
 
-export const upgradeSortSchema = z.enum([
+const upgradeSortSchema = z.enum([
   'recommended',
   'uplift_desc',
   'perf_per_price_desc',
@@ -147,3 +149,10 @@ export const upgradeQuerySchema = z
   .superRefine((val, ctx) => {
     addInvalidVendorIssues(val.category, val.vendor, ctx);
   });
+
+export const createProductCommentSchema = z.object({
+  content: z.string().trim().min(COMMENT_MIN_LEN).max(COMMENT_MAX_LEN),
+  parentId: z.uuid().nullable().optional(),
+});
+
+export const commentIdSchema = z.uuid();

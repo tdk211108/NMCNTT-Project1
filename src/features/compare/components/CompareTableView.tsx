@@ -5,15 +5,16 @@ import Link from 'next/link';
 import { AnimatedCartButton } from '@/components/ui/AnimatedCartButton';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ProductImage, ZoomableImageFrame } from '@/components/ui/ProductImage';
-import { SearchableSelect, type SearchableSelectGroup } from '@/components/ui/SearchableSelect';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
 import { formatVnd } from '@/lib/format';
 import { useIsMobileViewport } from '@/lib/use-media-query';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
+import { buildCompareSelectGroups } from '../compare-select-options';
 import type { useComparePageController } from '../useComparePageController';
 
 export type CompareTableViewProps = ReturnType<typeof useComparePageController>;
@@ -90,47 +91,17 @@ export function CompareTableView({ state, actions }: CompareTableViewProps) {
               const otherSelected = new Set(
                 state.slots.filter((id, idx): id is string => Boolean(id) && idx !== slotIndex),
               );
-              const filteredCpus =
-                state.lockedCategory === 'gpu'
-                  ? []
-                  : state.cpus.filter((c) => !otherSelected.has(c.id) || c.id === currentId);
-              const filteredGpus =
-                state.lockedCategory === 'cpu'
-                  ? []
-                  : state.gpus.filter((g) => !otherSelected.has(g.id) || g.id === currentId);
               const placeholder = state.lockedCategory
                 ? VI_MESSAGES.tools.compare.slotPlaceholderSameCategory(state.lockedCategory)
                 : VI_MESSAGES.tools.compare.slotPlaceholder;
-              const groups: SearchableSelectGroup[] = [
-                ...(filteredCpus.length > 0
-                  ? [
-                      {
-                        id: 'cpu',
-                        label: VI_MESSAGES.tools.compare.cpuGroupLabel,
-                        options: filteredCpus.map((cpu) => ({
-                          value: cpu.id,
-                          label: cpu.name,
-                          meta: `${cpu.vendor.toUpperCase()} | ${formatVnd(cpu.priceVnd)}`,
-                          keywords: cpu.vendor,
-                        })),
-                      },
-                    ]
-                  : []),
-                ...(filteredGpus.length > 0
-                  ? [
-                      {
-                        id: 'gpu',
-                        label: VI_MESSAGES.tools.compare.gpuGroupLabel,
-                        options: filteredGpus.map((gpu) => ({
-                          value: gpu.id,
-                          label: gpu.name,
-                          meta: `${gpu.vendor.toUpperCase()}${gpu.aibBrand ? ` / ${gpu.aibBrand}` : ''} | ${formatVnd(gpu.priceVnd)}`,
-                          keywords: `${gpu.vendor} ${gpu.aibBrand ?? ''}`,
-                        })),
-                      },
-                    ]
-                  : []),
-              ];
+              const groups = buildCompareSelectGroups({
+                cpus: state.cpus,
+                gpus: state.gpus,
+                lockedCategory: state.lockedCategory,
+                currentId,
+                otherSelected,
+                cartProductIds: state.cartProductIds,
+              });
 
               return (
                 <div key={slotIndex} className="flex flex-col gap-2">
@@ -214,9 +185,9 @@ export function CompareTableView({ state, actions }: CompareTableViewProps) {
           title={VI_MESSAGES.tools.compare.errorTitle}
           description={state.compareErrorMessage}
           action={
-            <Link href="/cpu" data-testid={TEST_IDS.compare.errorBack}>
-              <Button variant="primary">{VI_MESSAGES.common.backToStore}</Button>
-            </Link>
+            <ButtonLink href="/cpu" data-testid={TEST_IDS.compare.errorBack} variant="primary">
+              {VI_MESSAGES.common.backToStore}
+            </ButtonLink>
           }
         />
       ) : state.data ? (

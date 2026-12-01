@@ -3,6 +3,7 @@ import {
   CART_MAX_ITEMS,
   CART_MAX_QTY,
   CART_MIN_QTY,
+  CONTROL_CHAR_REGEX,
   FULL_NAME_MAX_LEN,
   FULL_NAME_MIN_LEN,
   NOTE_MAX_LEN,
@@ -24,7 +25,7 @@ export function normalizeVnPhone(raw: string): string {
   return cleaned;
 }
 
-export const cartItemInputSchema = z.object({
+const cartItemInputSchema = z.object({
   productId: productIdSchema,
   quantity: z.number().int().min(CART_MIN_QTY).max(CART_MAX_QTY),
   knownUnitPriceVnd: z.number().int().positive().nullable().optional(),
@@ -34,7 +35,10 @@ export const cartQuoteRequestSchema = z.object({
   items: z.array(cartItemInputSchema).max(CART_MAX_ITEMS),
 });
 
-export const customerInputSchema = z.object({
+const withoutControlCharacters = (value: string) => !CONTROL_CHAR_REGEX.test(value);
+const CONTROL_CHAR_MESSAGE = 'Control characters are not allowed';
+
+const customerInputSchema = z.object({
   fullName: z
     .string()
     .transform(normalizeWhitespaceNfc)
@@ -43,7 +47,7 @@ export const customerInputSchema = z.object({
         .string()
         .min(FULL_NAME_MIN_LEN)
         .max(FULL_NAME_MAX_LEN)
-        .refine((v) => !/[\u0000-\u001F\u007F]/.test(v), 'Control characters are not allowed'),
+        .refine(withoutControlCharacters, CONTROL_CHAR_MESSAGE),
     ),
   phone: z
     .string()
@@ -54,17 +58,19 @@ export const customerInputSchema = z.object({
   streetAddress: z
     .string()
     .transform(normalizeWhitespaceNfc)
-    .pipe(z.string().min(STREET_MIN_LEN).max(STREET_MAX_LEN)),
+    .pipe(
+      z.string().min(STREET_MIN_LEN).max(STREET_MAX_LEN).refine(withoutControlCharacters, CONTROL_CHAR_MESSAGE),
+    ),
   note: z
     .string()
     .transform(normalizeWhitespaceNfc)
-    .pipe(z.string().max(NOTE_MAX_LEN))
+    .pipe(z.string().max(NOTE_MAX_LEN).refine(withoutControlCharacters, CONTROL_CHAR_MESSAGE))
     .optional(),
 });
 
 export const paymentMethodSchema = z.enum(['cod', 'bank_transfer', 'card']);
 
-export const checkoutItemSchema = z.object({
+const checkoutItemSchema = z.object({
   productId: productIdSchema,
   quantity: z.number().int().min(CART_MIN_QTY).max(CART_MAX_QTY),
 });

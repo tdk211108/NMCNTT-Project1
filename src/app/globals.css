@@ -168,11 +168,6 @@
   --grid-line-color: rgba(142, 147, 155, 0.12);
 }
 
-.hero-video-mask {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
 .hero-video-fade {
   background-image:
     linear-gradient(

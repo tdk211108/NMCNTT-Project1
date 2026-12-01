@@ -57,6 +57,14 @@ export function useCartController(notice?: string | null) {
   const { items, hasHydrated, quoteQuery, quote } = useCartQuote('cart');
   const lines = quote?.lines ?? [];
 
+  function clearDraftQty(productId: string) {
+    setDraftQtyById((previous) => {
+      const next = { ...previous };
+      delete next[productId];
+      return next;
+    });
+  }
+
   function handleQtyInputChange(productId: string, rawValue: string) {
     setDraftQtyById((prev) => ({ ...prev, [productId]: rawValue }));
 
@@ -71,11 +79,7 @@ export function useCartController(notice?: string | null) {
 
     const clamped = Math.min(CART_MAX_QTY, parsed);
     setQuantity(productId, clamped);
-    setDraftQtyById((prev) => {
-      const next = { ...prev };
-      delete next[productId];
-      return next;
-    });
+    clearDraftQty(productId);
   }
 
   function handleQtyBlur(productId: string) {
@@ -85,16 +89,11 @@ export function useCartController(notice?: string | null) {
     if (trimmed === '0') {
       setPendingRemoveId(productId);
     }
-    setDraftQtyById((prev) => {
-      const next = { ...prev };
-      delete next[productId];
-      return next;
-    });
+    clearDraftQty(productId);
   }
 
   return {
     state: {
-      hasHydrated,
       showEmptyNotice: notice === 'empty-cart',
       isEmpty: hasHydrated && items.length === 0,
       lines,
@@ -127,23 +126,13 @@ export function useCartController(notice?: string | null) {
       onRequestRemove: (productId: string) => setPendingRemoveId(productId),
       onConfirmRemove: () => {
         if (!pendingRemoveId) return;
-        const targetId = pendingRemoveId;
-        removeItem(targetId);
-        setDraftQtyById((prev) => {
-          const next = { ...prev };
-          delete next[targetId];
-          return next;
-        });
+        removeItem(pendingRemoveId);
+        clearDraftQty(pendingRemoveId);
         setPendingRemoveId(null);
       },
       onCancelRemove: () => {
         if (pendingRemoveId) {
-          const targetId = pendingRemoveId;
-          setDraftQtyById((prev) => {
-            const next = { ...prev };
-            delete next[targetId];
-            return next;
-          });
+          clearDraftQty(pendingRemoveId);
         }
         setPendingRemoveId(null);
       },

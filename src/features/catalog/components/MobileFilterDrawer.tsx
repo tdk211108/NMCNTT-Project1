@@ -8,8 +8,46 @@ import { isOutsideDialogBackdropClick, useNativeDialog } from '@/lib/client-hook
 import { formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
-import type { ChipVendor } from '@/shared/types';
 import type { CatalogViewProps } from './CatalogView';
+
+interface FilterToggleGroupProps<T extends string | number> {
+  label: string;
+  values: readonly T[];
+  selected: readonly T[];
+  getLabel: (value: T) => string;
+  getTestId: (value: T) => string;
+  onToggle: (value: T) => void;
+}
+
+function FilterToggleGroup<T extends string | number>({
+  label,
+  values,
+  selected,
+  getLabel,
+  getTestId,
+  onToggle,
+}: FilterToggleGroupProps<T>) {
+  return (
+    <div>
+      <p className="mb-2 text-sm font-semibold text-ink">{label}</p>
+      <div className="flex flex-wrap gap-2.5">
+        {values.map((value) => (
+          <Button
+            key={value}
+            size="sm"
+            cyber={false}
+            sfx="toggle"
+            variant={selected.includes(value) ? 'primary' : 'outline'}
+            data-testid={getTestId(value)}
+            onClick={() => onToggle(value)}
+          >
+            {getLabel(value)}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function CatalogFilterPanel({ state, actions }: CatalogViewProps) {
   const [activeThumb, setActiveThumb] = useState<'min' | 'max'>('max');
@@ -17,29 +55,14 @@ export function CatalogFilterPanel({ state, actions }: CatalogViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <p className="mb-2 text-sm font-semibold text-ink">
-          {VI_MESSAGES.catalog.filterVendorLabel}
-        </p>
-        <div className="flex flex-wrap gap-2.5">
-          {state.facets.vendors.map((vendor) => {
-            const active = state.selectedVendors.includes(vendor);
-            return (
-              <Button
-                key={vendor}
-                size="sm"
-                cyber={false}
-                sfx="toggle"
-                variant={active ? 'primary' : 'outline'}
-                data-testid={TEST_IDS.listing.filterVendor(vendor)}
-                onClick={() => actions.onToggleVendor(vendor as ChipVendor)}
-              >
-                {vendor.toUpperCase()}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
+      <FilterToggleGroup
+        label={VI_MESSAGES.catalog.filterVendorLabel}
+        values={state.facets.vendors}
+        selected={state.selectedVendors}
+        getLabel={(vendor) => vendor.toUpperCase()}
+        getTestId={TEST_IDS.listing.filterVendor}
+        onToggle={actions.onToggleVendor}
+      />
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
@@ -116,81 +139,36 @@ export function CatalogFilterPanel({ state, actions }: CatalogViewProps) {
       </div>
 
       {state.category === 'cpu' && state.facets.sockets?.length ? (
-        <div>
-          <p className="mb-2 text-sm font-semibold text-ink">
-            {VI_MESSAGES.catalog.filterSocketLabel}
-          </p>
-          <div className="flex flex-wrap gap-2.5">
-            {state.facets.sockets.map((socket) => {
-              const active = state.selectedSockets.includes(socket);
-              return (
-                <Button
-                  key={socket}
-                  size="sm"
-                  cyber={false}
-                  sfx="toggle"
-                  variant={active ? 'primary' : 'outline'}
-                  data-testid={TEST_IDS.listing.filterSocket(socket)}
-                  onClick={() => actions.onToggleSocket(socket)}
-                >
-                  {socket}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
+        <FilterToggleGroup
+          label={VI_MESSAGES.catalog.filterSocketLabel}
+          values={state.facets.sockets}
+          selected={state.selectedSockets}
+          getLabel={(socket) => socket}
+          getTestId={TEST_IDS.listing.filterSocket}
+          onToggle={actions.onToggleSocket}
+        />
       ) : null}
 
       {state.category === 'gpu' && state.facets.vramGb?.length ? (
-        <div>
-          <p className="mb-2 text-sm font-semibold text-ink">
-            {VI_MESSAGES.catalog.filterVramLabel}
-          </p>
-          <div className="flex flex-wrap gap-2.5">
-            {state.facets.vramGb.map((gb) => {
-              const active = state.selectedVramGb.includes(gb);
-              return (
-                <Button
-                  key={gb}
-                  size="sm"
-                  cyber={false}
-                  sfx="toggle"
-                  variant={active ? 'primary' : 'outline'}
-                  data-testid={TEST_IDS.listing.filterVram(gb)}
-                  onClick={() => actions.onToggleVram(gb)}
-                >
-                  {gb} GB
-                </Button>
-              );
-            })}
-          </div>
-        </div>
+        <FilterToggleGroup
+          label={VI_MESSAGES.catalog.filterVramLabel}
+          values={state.facets.vramGb}
+          selected={state.selectedVramGb}
+          getLabel={(gb) => `${gb} GB`}
+          getTestId={TEST_IDS.listing.filterVram}
+          onToggle={actions.onToggleVram}
+        />
       ) : null}
 
       {state.category === 'gpu' && state.facets.aibBrands?.length ? (
-        <div>
-          <p className="mb-2 text-sm font-semibold text-ink">
-            {VI_MESSAGES.catalog.filterAibLabel}
-          </p>
-          <div className="flex flex-wrap gap-2.5">
-            {state.facets.aibBrands.map((brand) => {
-              const active = state.selectedAibBrands.includes(brand);
-              return (
-                <Button
-                  key={brand}
-                  size="sm"
-                  cyber={false}
-                  sfx="toggle"
-                  variant={active ? 'primary' : 'outline'}
-                  data-testid={TEST_IDS.listing.filterAib(brand)}
-                  onClick={() => actions.onToggleAibBrand(brand)}
-                >
-                  {brand}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
+        <FilterToggleGroup
+          label={VI_MESSAGES.catalog.filterAibLabel}
+          values={state.facets.aibBrands}
+          selected={state.selectedAibBrands}
+          getLabel={(brand) => brand}
+          getTestId={TEST_IDS.listing.filterAib}
+          onToggle={actions.onToggleAibBrand}
+        />
       ) : null}
 
       <Button

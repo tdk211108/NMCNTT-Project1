@@ -5,13 +5,13 @@ import {
   COMPARE_MIN_ITEMS,
   PRODUCT_ID_MAX_LEN,
   PRODUCT_ID_REGEX,
+  VENDOR_ORDER_BY_CATEGORY,
 } from '@/shared/constants';
 import type {
   Category,
   ChipVendor,
   CompareInvalidReason,
   CompareRow,
-  GpuVendor,
   HighlightRule,
 } from '@/shared/types';
 import {
@@ -39,7 +39,6 @@ export interface CompareCpuInput {
   baseClockGhz: number;
   boostClockGhz: number;
   cacheText: string;
-  l3CacheMb: number;
   tdpW: number;
   ramSupport: string;
 }
@@ -194,9 +193,8 @@ function formatCoresThreads(cpu: CompareCpuInput): string {
 }
 
 function resolveGpuCoresLabel(gpus: readonly CompareGpuInput[]): string {
-  const order: GpuVendor[] = ['nvidia', 'amd', 'intel'];
   const vendors = new Set(gpus.map((g) => g.vendor));
-  return order
+  return VENDOR_ORDER_BY_CATEGORY.gpu
     .filter((v) => vendors.has(v))
     .map(resolveSingleGpuCoresLabel)
     .join(' / ');

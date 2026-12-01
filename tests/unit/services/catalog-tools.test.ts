@@ -1,10 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { DbClient } from '@/server/db/client';
-import { products } from '@/server/db/schema';
+import { gpuVariants, products } from '@/server/db/schema';
 import {
   getLandingShowcaseProducts,
   getProductDetail,
@@ -22,9 +22,11 @@ import {
 import { suggestProducts } from '@/server/services/search.service';
 import {
   createAdminGpuSeries,
+  softDeleteAdminGpuSeries,
   updateAdminGpuSeries,
 } from '@/server/services/admin-gpu-series.service';
 import { updateAdminLegacyCpu } from '@/server/services/admin-legacy-cpus.service';
+import { softDeleteAdminProduct } from '@/server/services/admin-products.service';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { setupTestDbLifecycle } from '../../helpers/test-db';
 
@@ -421,6 +423,34 @@ describe('services/catalog, search, compare, perf-per-price, psu (Postgres 16)',
     await expect(
       getUpgradeRecommendations({ category: 'gpu', current: 'gs-missing' }, db),
     ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+
+  it('uses the active retail GPU representative and rejects unavailable retail hardware', async () => {
+    const seriesId = 'gs-rtx-5060';
+    const gpuQuery = { category: 'gpu', current: seriesId } as const;
+    const retailGpuUpgrade = await getUpgradeRecommendations(gpuQuery, db);
+    expect(retailGpuUpgrade.current).toMatchObject({
+      id: seriesId,
+      source: 'store',
+      retailProductId: 'gpu-inno3d-rtx-5060-twin-x2-8g',
+      vramGb: 8,
+    });
+
+    const cpuId = 'cpu-intel-core-i5-12400f';
+    await softDeleteAdminProduct(cpuId, db);
+    await expect(
+      getUpgradeRecommendations({ category: 'cpu', current: `store:${cpuId}` }, db),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+
+    const seriesVariants = db.select({ id: gpuVariants.productId }).from(gpuVariants)
+      .where(eq(gpuVariants.seriesId, seriesId));
+    await db.update(products).set({ deletedAt: new Date() }).where(inArray(products.id, seriesVariants));
+    await expect(getUpgradeRecommendations(gpuQuery, db))
+      .rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+
+    await softDeleteAdminGpuSeries(seriesId, db);
+    await expect(getUpgradeRecommendations(gpuQuery, db))
+      .rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
   it('returns tool-specific disclaimer notes for compare, awards, psu, combo, and upgrade', async () => {

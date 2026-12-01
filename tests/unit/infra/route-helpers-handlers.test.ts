@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { GET as getProvinces } from '@/app/api/address/provinces/route';
 import { GET as getWards } from '@/app/api/address/provinces/[code]/wards/route';
 import { GET as getAuthSession } from '@/app/api/auth/session/route';
 import { POST as postAuthLogout } from '@/app/api/auth/logout/route';
+import { POST as postOrderAdvance } from '@/app/api/orders/[orderId]/advance/route';
+import { POST as postProductComment } from '@/app/api/products/[id]/comments/route';
 import { createAdminSessionUser, signSessionToken } from '@/server/auth/session';
 import { signOrderAccessToken } from '@/server/auth/order-token';
 import { AppError } from '@/server/http/errors';
@@ -17,6 +19,8 @@ import {
   requireOrderViewer,
 } from '@/server/http/route-helpers';
 import { AUTH_SESSION_COOKIE, MAX_JSON_BYTES } from '@/shared/constants';
+import { createProductCommentSchema } from '@/shared/schemas';
+import type { SessionUser } from '@/shared/types';
 import { z } from 'zod';
 import { ensureTestAuthSecret } from '../../helpers/test-db';
 
@@ -68,7 +72,7 @@ describe('http/route-helpers & handler & stateless route handlers', () => {
         }),
         orderId,
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('token');
 
     await expect(
       requireOrderViewer(
@@ -77,7 +81,7 @@ describe('http/route-helpers & handler & stateless route handlers', () => {
         }),
         orderId,
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('admin');
 
     await expect(
       requireOrderViewer(
@@ -126,6 +130,41 @@ describe('http/route-helpers & handler & stateless route handlers', () => {
     errorSpy.mockRestore();
   });
 
+  it('requires admin before checking origin and passes the authenticated session to the handler', async () => {
+    const origin = 'https://shop.example.com';
+    const customerToken = await signSessionToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      role: 'customer',
+      username: 'buyer',
+      displayName: 'Buyer',
+      avatarUrl: null,
+      provider: 'password',
+    });
+    const adminToken = await signSessionToken(createAdminSessionUser());
+    const handler = withHandler(
+      { requireAuth: true, requireAdmin: true, requireSameOrigin: true },
+      async (_request, _context, session) => {
+        expectTypeOf(session).toExtend<SessionUser>();
+        return NextResponse.json({ session });
+      },
+    );
+    const request = (token: string, requestOrigin: string) => new NextRequest(`${origin}/api/test`, {
+      headers: { cookie: `${AUTH_SESSION_COOKIE}=${token}`, origin: requestOrigin },
+    });
+
+    const customer = await handler(request(customerToken, 'https://other.example.com'), {});
+    expect(customer.status).toBe(401);
+    expect(await customer.json()).toMatchObject({ error: { code: 'UNAUTHORIZED' } });
+
+    const badOrigin = await handler(request(adminToken, 'https://other.example.com'), {});
+    expect(badOrigin.status).toBe(403);
+    expect(await badOrigin.json()).toMatchObject({ error: { code: 'FORBIDDEN_ORIGIN' } });
+
+    const admin = await handler(request(adminToken, origin), {});
+    expect(admin.status).toBe(200);
+    expect(await admin.json()).toMatchObject({ session: { role: 'admin' } });
+  });
+
   it('serves cacheable address endpoints and unified auth session/logout endpoints', async () => {
     const provRes = await getProvinces(new NextRequest('https://shop.example.com/api/address/provinces'), {});
     expect(provRes.status).toBe(200);
@@ -171,5 +210,93 @@ describe('http/route-helpers & handler & stateless route handlers', () => {
     );
     expect(logoutRes.status).toBe(204);
     expect(logoutRes.headers.get('set-cookie')).toContain(`${AUTH_SESSION_COOKIE}=;`);
+  });
+
+  it('restricts order stage advance to admin only and validates comment payload schema & auth', async () => {
+    const orderId = 'PC-7K3M9QX2TB';
+    const orderToken = await signOrderAccessToken(orderId);
+    const customerToken = await signSessionToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      role: 'customer',
+      username: 'buyer',
+      displayName: 'Buyer',
+      avatarUrl: null,
+      provider: 'password',
+    });
+    const adminToken = await signSessionToken(createAdminSessionUser());
+
+    const anonAdvance = await postOrderAdvance(
+      new NextRequest(`https://shop.example.com/api/orders/${orderId}/advance`, {
+        method: 'POST',
+        headers: { origin: 'https://shop.example.com' },
+        body: JSON.stringify({ expectedStage: 0 }),
+      }),
+      { params: Promise.resolve({ orderId }) },
+    );
+    expect(anonAdvance.status).toBe(401);
+
+    const bearerAdvance = await postOrderAdvance(
+      new NextRequest(`https://shop.example.com/api/orders/${orderId}/advance`, {
+        method: 'POST',
+        headers: {
+          origin: 'https://shop.example.com',
+          authorization: `Bearer ${orderToken}`,
+        },
+        body: JSON.stringify({ expectedStage: 0 }),
+      }),
+      { params: Promise.resolve({ orderId }) },
+    );
+    expect(bearerAdvance.status).toBe(401);
+
+    const customerAdvance = await postOrderAdvance(
+      new NextRequest(`https://shop.example.com/api/orders/${orderId}/advance`, {
+        method: 'POST',
+        headers: {
+          origin: 'https://shop.example.com',
+          cookie: `${AUTH_SESSION_COOKIE}=${customerToken}`,
+        },
+        body: JSON.stringify({ expectedStage: 0 }),
+      }),
+      { params: Promise.resolve({ orderId }) },
+    );
+    expect(customerAdvance.status).toBe(401);
+
+    const adminBadBodyAdvance = await postOrderAdvance(
+      new NextRequest(`https://shop.example.com/api/orders/${orderId}/advance`, {
+        method: 'POST',
+        headers: {
+          origin: 'https://shop.example.com',
+          cookie: `${AUTH_SESSION_COOKIE}=${adminToken}`,
+        },
+        body: JSON.stringify({ expectedStage: 99 }),
+      }),
+      { params: Promise.resolve({ orderId }) },
+    );
+    expect(adminBadBodyAdvance.status).toBe(400);
+
+    const anonComment = await postProductComment(
+      new NextRequest('https://shop.example.com/api/products/cpu-amd-ryzen-7-9800x3d/comments', {
+        method: 'POST',
+        headers: { origin: 'https://shop.example.com' },
+        body: JSON.stringify({ content: 'Rất tốt' }),
+      }),
+      { params: Promise.resolve({ id: 'cpu-amd-ryzen-7-9800x3d' }) },
+    );
+    expect(anonComment.status).toBe(401);
+
+    expect(createProductCommentSchema.safeParse({ content: 'Ổn áp' }).success).toBe(true);
+    expect(
+      createProductCommentSchema.safeParse({
+        content: 'Phản hồi chuẩn',
+        parentId: '11111111-1111-4111-8111-111111111111',
+      }).success,
+    ).toBe(true);
+    expect(
+      createProductCommentSchema.safeParse({ content: 'Quá ngon', parentId: null }).success,
+    ).toBe(true);
+    expect(
+      createProductCommentSchema.safeParse({ content: 'Sai UUID', parentId: 'not-uuid' }).success,
+    ).toBe(false);
+    expect(createProductCommentSchema.safeParse({ content: 'a' }).success).toBe(false);
   });
 });

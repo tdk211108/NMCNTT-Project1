@@ -48,7 +48,6 @@ export async function compareProducts(
         baseClockGhz: cpuSpecs.baseClockGhz,
         boostClockGhz: cpuSpecs.boostClockGhz,
         cacheText: cpuSpecs.cacheText,
-        l3CacheMb: cpuSpecs.l3CacheMb,
         tdpW: cpuSpecs.tdpW,
         ramSupport: cpuSpecs.ramSupport,
       })

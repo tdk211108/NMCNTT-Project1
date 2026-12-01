@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { GET as getOrder } from '@/app/api/orders/[orderId]/route';
+import { signOrderAccessToken } from '@/server/auth/order-token';
 import { hashPassword } from '@/server/auth/password';
-import { signSessionToken } from '@/server/auth/session';
+import { createAdminSessionUser, signSessionToken } from '@/server/auth/session';
+import * as dbClient from '@/server/db/client';
 import type { DbClient } from '@/server/db/client';
-import { authFailures, emailOtps, oauthAccounts, users } from '@/server/db/schema';
+import { authFailures, emailOtps, oauthAccounts, productComments, users } from '@/server/db/schema';
 import {
   notifyOrderDeliveredIfPossible,
   notifyOrderPlacedIfPossible,
@@ -391,7 +394,7 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
     expect(gAgain.id).toBe(gUser.id);
     expect(gAgain.displayName).toBe('Google User Updated');
 
-    // Legacy unverified Facebook row (without email) merges orders onto email owner on verify
+    // Legacy unverified Facebook row merges orders and comments onto the email owner on verify.
     const [legacyUser] = await db
       .insert(users)
       .values({ displayName: 'Legacy FB', email: null })
@@ -421,6 +424,14 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
       undefined,
       legacyUser.id,
     );
+    const [legacyComment] = await db
+      .insert(productComments)
+      .values({
+        productId: 'cpu-amd-ryzen-7-9800x3d',
+        userId: legacyUser.id,
+        content: 'Legacy Facebook comment',
+      })
+      .returning();
 
     const legacyPending = {
       providerAccountId: 'fb-legacy-3',
@@ -447,6 +458,11 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
     expect(mergedUser.id).toBe(fb2User.id);
     const migratedOrders = await listOrdersForUser(fb2User.id, db);
     expect(migratedOrders).toHaveLength(1);
+    const [migratedComment] = await db
+      .select()
+      .from(productComments)
+      .where(eq(productComments.id, legacyComment.id));
+    expect(migratedComment).toMatchObject({ userId: fb2User.id, content: legacyComment.content });
   });
 
   it('resets forgotten password via OTP, changes password on profile, and blocks OAuth-only accounts', async () => {
@@ -597,7 +613,7 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
     ).resolves.toMatchObject({ id: user.id });
   });
 
-  it('computes profile stats, scopes orders, sends order notifications best-effort, and preserves users on reset', async () => {
+  it('computes profile stats, scopes orders, sends order notifications best-effort, and preserves users on reset', async ({ onTestFinished }) => {
     const ipHash = hashClientIp('198.51.100.3');
     const u1 = await registerVerifiedCustomer(
       {
@@ -703,7 +719,7 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
         o1.order.orderId,
         db,
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('customer');
 
     await expect(
       requireOrderViewer(
@@ -714,6 +730,26 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
         db,
       ),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
+
+    const orderId = o1.order.orderId;
+    const adminToken = await signSessionToken(createAdminSessionUser());
+    const orderToken = await signOrderAccessToken(orderId);
+    const requests = [
+      [{ cookie: `${AUTH_SESSION_COOKIE}=${adminToken}` }, '0912345678'],
+      [{ cookie: `${AUTH_SESSION_COOKIE}=${u1Token}` }, '0912***678'],
+      [{ authorization: `Bearer ${orderToken}` }, '0912***678'],
+    ] as const;
+
+    const getDb = vi.spyOn(dbClient, 'getDb').mockReturnValue(db);
+    onTestFinished(() => { getDb.mockRestore(); });
+    for (const [headers, phoneMasked] of requests) {
+      const response = await getOrder(
+        new NextRequest(`https://coreraster.me/api/orders/${orderId}`, { headers }),
+        { params: Promise.resolve({ orderId }) },
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ customer: { phoneMasked } });
+    }
 
     // Reset clears orders but keeps user accounts intact
     const resetRes = await resetSampleData(

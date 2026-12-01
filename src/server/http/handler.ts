@@ -11,6 +11,7 @@ import { AppError, isDatabaseConnectionError, zodErrorToDetails } from './errors
 export interface HandlerOptions {
   requireAuth?: boolean;
   requireAdmin?: boolean;
+  requireCustomer?: boolean;
   requireSameOrigin?: boolean;
   cacheControl?: string;
 }
@@ -48,14 +49,31 @@ export function jsonWithHeaders(
   return NextResponse.json(data, { status: init.status ?? 200, headers });
 }
 
+type AuthenticatedOptions = HandlerOptions & (
+  { requireAuth: true } | { requireAdmin: true } | { requireCustomer: true }
+);
+type HandlerSession<TOptions extends HandlerOptions> = TOptions extends AuthenticatedOptions
+  ? SessionUser
+  : SessionUser | null;
+type RouteHandler<TContext, TSession> = (
+  request: NextRequest,
+  context: TContext,
+  session: TSession,
+) => Promise<NextResponse>;
+type WrappedHandler<TContext> = (request: NextRequest, context: TContext) => Promise<NextResponse>;
+
 export function withHandler<TContext = unknown>(
+  options: AuthenticatedOptions,
+  fn: RouteHandler<TContext, SessionUser>,
+): WrappedHandler<TContext>;
+export function withHandler<TContext = unknown, TOptions extends HandlerOptions = HandlerOptions>(
+  options: TOptions,
+  fn: RouteHandler<TContext, HandlerSession<TOptions>>,
+): WrappedHandler<TContext>;
+export function withHandler<TContext>(
   options: HandlerOptions,
-  fn: (
-    request: NextRequest,
-    context: TContext,
-    session: SessionUser | null,
-  ) => Promise<NextResponse>,
-): (request: NextRequest, context: TContext) => Promise<NextResponse> {
+  fn: RouteHandler<TContext, SessionUser> | RouteHandler<TContext, SessionUser | null>,
+): WrappedHandler<TContext> {
   const cacheControl = options.cacheControl ?? 'no-store';
 
   return async (request: NextRequest, context: TContext) => {
@@ -63,14 +81,20 @@ export function withHandler<TContext = unknown>(
       let session: SessionUser | null = null;
       if (options.requireAdmin) {
         session = await requireAdmin(request);
-      } else if (options.requireAuth) {
+      } else if (options.requireAuth || options.requireCustomer) {
         session = await requireSession(request);
       }
       if (options.requireSameOrigin) {
         assertSameOrigin(request);
       }
+      if (options.requireCustomer && session?.role !== 'customer') {
+        throw new AppError('UNAUTHORIZED');
+      }
 
-      const response = await fn(request, context, session);
+      // The authenticated overload reaches this point only with a session.
+      const response = await (fn as RouteHandler<TContext, SessionUser | null>)(
+        request, context, session,
+      );
       if (!response.headers.has('Cache-Control')) {
         response.headers.set('Cache-Control', cacheControl);
       }

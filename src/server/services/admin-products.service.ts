@@ -3,11 +3,11 @@ import 'server-only';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { PRODUCT_ID_MAX_LEN } from '@/shared/constants';
 import {
+  adminCpuPatchSchema,
+  adminGpuVariantPatchSchema,
   findCpuCrossFieldErrors,
   type AdminCpuInput,
-  type AdminCpuPatch,
   type AdminGpuVariantInput,
-  type AdminGpuVariantPatch,
   type ImageRef,
 } from '@/shared/schemas/admin';
 import type {
@@ -23,7 +23,7 @@ import { allocateUniqueSlug } from '../domain/slug';
 import { AppError } from '../http/errors';
 import { deleteUploadedImageBestEffort } from '../storage/supabase-storage';
 import {
-  assertCpuNameUniqueAcrossRetailAndLegacy,
+  assertLegacyCpuNameUnique,
   assertProductNameUnique,
   assertRetailGpuSeriesExists,
   canonicalizeAibBrand,
@@ -221,7 +221,7 @@ export async function createAdminProduct(
 
       if (input.category === 'cpu') {
         await assertProductNameUnique(tx, input.name);
-        await assertCpuNameUniqueAcrossRetailAndLegacy(tx, input.name);
+        await assertLegacyCpuNameUnique(tx, input.name);
         const socket = await canonicalizeSocket(tx, input.socket);
         const id = allocateUniqueSlug('cpu-', input.name, existingIds, PRODUCT_ID_MAX_LEN);
 
@@ -267,7 +267,7 @@ export async function createAdminProduct(
       }
 
       await assertProductNameUnique(tx, input.name);
-      await assertRetailGpuSeriesExists(tx, input.seriesId);
+      const series = await assertRetailGpuSeriesExists(tx, input.seriesId);
       const aibBrand = await canonicalizeAibBrand(tx, input.aibBrand);
       const id = allocateUniqueSlug('gpu-', input.name, existingIds, PRODUCT_ID_MAX_LEN);
 
@@ -300,12 +300,6 @@ export async function createAdminProduct(
         })
         .returning();
 
-      const [series] = await tx
-        .select()
-        .from(gpuSeries)
-        .where(eq(gpuSeries.id, input.seriesId))
-        .limit(1);
-
       return buildGpuItemFromRow(product, variant, series);
     });
   } catch (error) {
@@ -315,7 +309,7 @@ export async function createAdminProduct(
 
 export async function updateAdminProduct(
   productId: string,
-  rawPatch: AdminCpuPatch | AdminGpuVariantPatch,
+  rawPatch: unknown,
   db: DbClient = getDb(),
   deleteOldUpload: (storagePath: string | null) => Promise<void> = deleteUploadedImageBestEffort,
 ): Promise<AdminProductListItem> {
@@ -333,8 +327,9 @@ export async function updateAdminProduct(
         throw new AppError('NOT_FOUND');
       }
 
+      const body: unknown = typeof rawPatch === 'function' ? rawPatch() : rawPatch;
       if (existingProduct.category === 'cpu') {
-        const patch = rawPatch as AdminCpuPatch;
+        const patch = adminCpuPatchSchema.parse(body);
         const [existingSpec] = await tx
           .select()
           .from(cpuSpecs)
@@ -378,7 +373,7 @@ export async function updateAdminProduct(
 
         if (patch.name !== undefined) {
           await assertProductNameUnique(tx, merged.name, productId);
-          await assertCpuNameUniqueAcrossRetailAndLegacy(tx, merged.name, productId);
+          await assertLegacyCpuNameUnique(tx, merged.name);
         }
 
         const nextImage = resolveUpdatedImage(patch.image, existingProduct);
@@ -424,7 +419,7 @@ export async function updateAdminProduct(
         return buildCpuItemFromRow(updatedProduct, updatedSpec);
       }
 
-      const patch = rawPatch as AdminGpuVariantPatch;
+      const patch = adminGpuVariantPatchSchema.parse(body);
       const [existingVariant] = await tx
         .select()
         .from(gpuVariants)
@@ -441,9 +436,9 @@ export async function updateAdminProduct(
       }
 
       const nextSeriesId = patch.seriesId ?? existingVariant.seriesId;
-      if (patch.seriesId !== undefined) {
-        await assertRetailGpuSeriesExists(tx, nextSeriesId);
-      }
+      const validatedSeries = patch.seriesId !== undefined
+        ? await assertRetailGpuSeriesExists(tx, nextSeriesId)
+        : null;
 
       const nextAibBrand = patch.aibBrand
         ? await canonicalizeAibBrand(tx, patch.aibBrand)
@@ -479,11 +474,11 @@ export async function updateAdminProduct(
         .where(eq(gpuVariants.productId, productId))
         .returning();
 
-      const [series] = await tx
+      const series = validatedSeries ?? (await tx
         .select()
         .from(gpuSeries)
         .where(eq(gpuSeries.id, updatedVariant.seriesId))
-        .limit(1);
+        .limit(1))[0];
 
       return buildGpuItemFromRow(updatedProduct, updatedVariant, series);
     });
@@ -495,21 +490,6 @@ export async function updateAdminProduct(
   } catch (error) {
     throwIfUniqueViolation(error);
   }
-}
-
-export async function getAdminProductCategory(
-  productId: string,
-  db: DbClient = getDb(),
-): Promise<Category> {
-  const [row] = await db
-    .select({ category: products.category })
-    .from(products)
-    .where(and(eq(products.id, productId), isNull(products.deletedAt)))
-    .limit(1);
-  if (!row) {
-    throw new AppError('NOT_FOUND');
-  }
-  return row.category;
 }
 
 export async function softDeleteAdminProduct(

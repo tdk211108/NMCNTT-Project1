@@ -47,6 +47,16 @@ test.describe('Admin Guards, CRUD, Image Upload & Reset Sample Data', () => {
     await loginAsAdmin(page);
     await expect(page.getByRole('link', { name: 'Tra cứu đơn hàng' })).toHaveCount(0);
 
+    await expect(page.getByTestId(TEST_IDS.admin.statsSection)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.admin.statTotalOrders)).toContainText('0');
+    await expect(page.getByTestId(TEST_IDS.admin.statRevenue)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.admin.statPendingAmount)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.admin.statProductsSold)).toContainText('0');
+    await expect(page.getByTestId(TEST_IDS.admin.revenueChart)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.admin.statusBreakdownTable)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.admin.topProductsEmpty)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.admin.topProductsTable)).toHaveCount(0);
+
     await expect(page.getByTestId(TEST_IDS.admin.dashboardCardProducts)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.admin.dashboardCardGpuSeries)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.admin.dashboardCardLegacyCpus)).toBeVisible();

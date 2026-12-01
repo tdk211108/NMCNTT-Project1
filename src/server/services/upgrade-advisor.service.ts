@@ -80,61 +80,15 @@ export async function getUpgradeOptions(
   return { cpus, gpus };
 }
 
-async function resolveCurrentCpu(
+async function resolveCurrentLegacyCpu(
   currentId: string,
+  legacyId: string,
   db: DbClient,
 ): Promise<UpgradeCurrentSummary | null> {
-  const parsed = parsePrefixedCpuId(currentId);
-  if (!parsed) {
-    return null;
-  }
-
-  if (parsed.source === 'store') {
-    const [row] = await db
-      .select({
-        id: storefrontProductsV.id,
-        name: storefrontProductsV.name,
-        vendor: storefrontProductsV.vendor,
-        socket: cpuSpecs.socket,
-        coresTotal: cpuSpecs.coresTotal,
-        threadsTotal: cpuSpecs.threadsTotal,
-        psuPowerW: cpuSpecs.psuPowerW,
-        ramSupport: cpuSpecs.ramSupport,
-        passmarkRaw: storefrontProductsV.passmarkRaw,
-        normalizedScore: storefrontProductsV.normalizedScore,
-      })
-      .from(storefrontProductsV)
-      .innerJoin(cpuSpecs, eq(cpuSpecs.productId, storefrontProductsV.id))
-      .where(
-        and(eq(storefrontProductsV.id, parsed.productId), eq(storefrontProductsV.category, 'cpu')),
-      )
-      .limit(1);
-
-    if (!row) return null;
-    return {
-      id: currentId,
-      retailProductId: row.id,
-      category: 'cpu',
-      source: 'store',
-      name: row.name,
-      vendor: row.vendor as CpuVendor,
-      socket: row.socket,
-      coresTotal: row.coresTotal,
-      threadsTotal: row.threadsTotal,
-      psuPowerW: row.psuPowerW,
-      ramSupport: row.ramSupport,
-      vramGb: null,
-      tbpW: null,
-      passmarkRaw: row.passmarkRaw,
-      normalizedScore: row.normalizedScore,
-      hasPassmark: true,
-    };
-  }
-
   const [row] = await db
     .select()
     .from(legacyCpus)
-    .where(and(eq(legacyCpus.id, parsed.legacyId), isNull(legacyCpus.deletedAt)))
+    .where(and(eq(legacyCpus.id, legacyId), isNull(legacyCpus.deletedAt)))
     .limit(1);
 
   if (!row) return null;
@@ -158,46 +112,15 @@ async function resolveCurrentCpu(
   };
 }
 
-async function resolveCurrentGpu(
-  seriesId: string,
-  db: DbClient,
-): Promise<UpgradeCurrentSummary | null> {
-  const [series] = await db
-    .select()
-    .from(gpuSeries)
-    .where(and(eq(gpuSeries.id, seriesId), isNull(gpuSeries.deletedAt)))
-    .limit(1);
-
-  if (!series) return null;
-
-  let retailProductId: string | null = null;
-  let normalizedScore: number | null = null;
-
-  if (series.kind === 'retail') {
-    const repRows = await db
-      .select({
-        id: storefrontProductsV.id,
-        priceVnd: storefrontProductsV.priceVnd,
-        isLimitedEdition: storefrontProductsV.isLimitedEdition,
-        normalizedScore: storefrontProductsV.normalizedScore,
-      })
-      .from(storefrontProductsV)
-      .where(and(eq(storefrontProductsV.category, 'gpu'), eq(storefrontProductsV.seriesId, series.id)));
-
-    if (repRows.length === 0) {
-      return null;
-    }
-
-    const bestRep = repRows.reduce((best, row) => pickBetterRepresentativeGpu(best, row));
-    retailProductId = bestRep.id;
-    normalizedScore = bestRep.normalizedScore;
-  }
-
+function buildCurrentGpu(
+  series: Pick<typeof gpuSeries.$inferSelect, 'id' | 'name' | 'vendor' | 'vramGb' | 'tbpW' | 'passmarkRaw'>,
+  representative?: { id: string; normalizedScore: number | null },
+): UpgradeCurrentSummary {
   return {
     id: series.id,
-    retailProductId,
+    retailProductId: representative?.id ?? null,
     category: 'gpu',
-    source: series.kind === 'retail' ? 'store' : 'legacy',
+    source: representative ? 'store' : 'legacy',
     name: series.name,
     vendor: series.vendor,
     socket: null,
@@ -208,9 +131,22 @@ async function resolveCurrentGpu(
     vramGb: series.vramGb,
     tbpW: series.tbpW,
     passmarkRaw: series.passmarkRaw,
-    normalizedScore,
+    normalizedScore: representative?.normalizedScore ?? null,
     hasPassmark: series.passmarkRaw !== null,
   };
+}
+
+async function resolveCurrentLegacyGpu(
+  seriesId: string,
+  db: DbClient,
+): Promise<UpgradeCurrentSummary | null> {
+  const [series] = await db
+    .select()
+    .from(gpuSeries)
+    .where(and(eq(gpuSeries.id, seriesId), eq(gpuSeries.kind, 'legacy'), isNull(gpuSeries.deletedAt)))
+    .limit(1);
+
+  return series ? buildCurrentGpu(series) : null;
 }
 
 /**
@@ -227,8 +163,11 @@ export async function getUpgradeRecommendations(
   ];
 
   if (query.category === 'cpu') {
-    const [current, candidateRows] = await Promise.all([
-      resolveCurrentCpu(query.current, db),
+    const parsed = parsePrefixedCpuId(query.current);
+    const [legacyCurrent, candidateRows] = await Promise.all([
+      parsed?.source === 'legacy'
+        ? resolveCurrentLegacyCpu(query.current, parsed.legacyId, db)
+        : null,
       db
         .select({
           id: storefrontProductsV.id,
@@ -248,6 +187,30 @@ export async function getUpgradeRecommendations(
         .innerJoin(cpuSpecs, eq(cpuSpecs.productId, storefrontProductsV.id))
         .where(eq(storefrontProductsV.category, 'cpu')),
     ]);
+
+    const retailCurrent = parsed?.source === 'store'
+      ? candidateRows.find((row) => row.id === parsed.productId)
+      : undefined;
+    const current: UpgradeCurrentSummary | null = retailCurrent
+      ? {
+          id: query.current,
+          retailProductId: retailCurrent.id,
+          category: 'cpu',
+          source: 'store',
+          name: retailCurrent.name,
+          vendor: retailCurrent.vendor as CpuVendor,
+          socket: retailCurrent.socket,
+          coresTotal: retailCurrent.coresTotal,
+          threadsTotal: retailCurrent.threadsTotal,
+          psuPowerW: retailCurrent.psuPowerW,
+          ramSupport: retailCurrent.ramSupport,
+          vramGb: null,
+          tbpW: null,
+          passmarkRaw: retailCurrent.passmarkRaw,
+          normalizedScore: retailCurrent.normalizedScore,
+          hasPassmark: true,
+        }
+      : legacyCurrent;
 
     if (!current) {
       throw new AppError('NOT_FOUND');
@@ -282,31 +245,46 @@ export async function getUpgradeRecommendations(
     };
   }
 
-  const [current, variantRows] = await Promise.all([
-    resolveCurrentGpu(query.current, db),
-    db
-      .select({
-        id: storefrontProductsV.id,
-        seriesId: gpuSeries.id,
-        seriesName: gpuSeries.name,
-        name: storefrontProductsV.name,
-        aibBrand: gpuVariants.aibBrand,
-        isLimitedEdition: gpuVariants.isLimitedEdition,
-        vendor: gpuSeries.vendor,
-        priceVnd: storefrontProductsV.priceVnd,
-        imageUrl: storefrontProductsV.imageUrl,
-        vramGb: gpuSeries.vramGb,
-        tbpW: gpuSeries.tbpW,
-        lengthMm: gpuVariants.lengthMm,
-        slotThickness: gpuVariants.slotThickness,
-        passmarkRaw: storefrontProductsV.passmarkRaw,
-        normalizedScore: storefrontProductsV.normalizedScore,
-      })
-      .from(storefrontProductsV)
-      .innerJoin(gpuVariants, eq(gpuVariants.productId, storefrontProductsV.id))
-      .innerJoin(gpuSeries, eq(gpuSeries.id, gpuVariants.seriesId))
-      .where(eq(storefrontProductsV.category, 'gpu')),
-  ]);
+  const variantRows = await db
+    .select({
+      id: storefrontProductsV.id,
+      seriesId: gpuSeries.id,
+      seriesName: gpuSeries.name,
+      name: storefrontProductsV.name,
+      aibBrand: gpuVariants.aibBrand,
+      isLimitedEdition: gpuVariants.isLimitedEdition,
+      vendor: gpuSeries.vendor,
+      priceVnd: storefrontProductsV.priceVnd,
+      imageUrl: storefrontProductsV.imageUrl,
+      vramGb: gpuSeries.vramGb,
+      tbpW: gpuSeries.tbpW,
+      lengthMm: gpuVariants.lengthMm,
+      slotThickness: gpuVariants.slotThickness,
+      passmarkRaw: storefrontProductsV.passmarkRaw,
+      normalizedScore: storefrontProductsV.normalizedScore,
+    })
+    .from(storefrontProductsV)
+    .innerJoin(gpuVariants, eq(gpuVariants.productId, storefrontProductsV.id))
+    .innerJoin(gpuSeries, eq(gpuSeries.id, gpuVariants.seriesId))
+    .where(eq(storefrontProductsV.category, 'gpu'));
+
+  const currentVariants = variantRows.filter((row) => row.seriesId === query.current);
+  const bestRep = currentVariants.length > 0
+    ? currentVariants.reduce((best, row) => pickBetterRepresentativeGpu(best, row))
+    : null;
+  const current = bestRep
+    ? buildCurrentGpu(
+        {
+          id: bestRep.seriesId,
+          name: bestRep.seriesName,
+          vendor: bestRep.vendor,
+          vramGb: bestRep.vramGb,
+          tbpW: bestRep.tbpW,
+          passmarkRaw: bestRep.passmarkRaw,
+        },
+        bestRep,
+      )
+    : await resolveCurrentLegacyGpu(query.current, db);
 
   if (!current) {
     throw new AppError('NOT_FOUND');

@@ -1,6 +1,5 @@
-import Link from 'next/link';
 import { Badge, orderStatusBadgeVariant } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
 import { formatDateTimeVi, formatVnd } from '@/lib/format';
@@ -61,14 +60,14 @@ export function AdminOrdersView({ state }: AdminOrdersViewProps) {
                     {formatDateTimeVi(order.createdAt)}
                   </td>
                   <td className="px-3 py-2.5">
-                    <Link
+                    <ButtonLink
                       href={`/orders/${order.orderId}`}
                       data-testid={TEST_IDS.admin.orderOpen(order.orderId)}
+                      variant="outline"
+                      size="sm"
                     >
-                      <Button variant="outline" size="sm">
-                        Mở bảng đơn
-                      </Button>
-                    </Link>
+                      Mở bảng đơn
+                    </ButtonLink>
                   </td>
                 </tr>
               ))}

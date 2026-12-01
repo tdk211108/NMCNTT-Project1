@@ -127,8 +127,8 @@ function HeaderActions({
       />
 
       {authState.user ? (
-        isAdmin ? (
-          <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {isAdmin ? (
             <Link
               href="/admin"
               data-testid={floating ? undefined : TEST_IDS.header.adminToggle}
@@ -138,20 +138,7 @@ function HeaderActions({
               <Badge variant="accent">{VI_MESSAGES.nav.adminActiveBadge}</Badge>
               <span className={labelCollapseClass}>{VI_MESSAGES.nav.adminMode}</span>
             </Link>
-            <button
-              type="button"
-              data-testid={floating ? undefined : TEST_IDS.auth.headerLogout}
-              disabled={authState.isLoggingOut}
-              onClick={() => void authActions.logout()}
-              aria-label={VI_MESSAGES.nav.logout}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-control border-2 border-border-strong bg-surface-subtle px-2.5 text-xs font-semibold text-ink-muted hover:border-signal hover:text-ink sm:text-sm"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className={labelCollapseClass}>{VI_MESSAGES.nav.logout}</span>
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          ) : (
             <Link
               href="/profile"
               data-testid={floating ? undefined : TEST_IDS.auth.headerProfile}
@@ -173,19 +160,19 @@ function HeaderActions({
                 {authState.user.displayName}
               </span>
             </Link>
-            <button
-              type="button"
-              data-testid={floating ? undefined : TEST_IDS.auth.headerLogout}
-              disabled={authState.isLoggingOut}
-              onClick={() => void authActions.logout()}
-              aria-label={VI_MESSAGES.nav.logout}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-control border-2 border-border-strong bg-surface-subtle px-2.5 text-xs font-semibold text-ink-muted hover:border-signal hover:text-ink sm:text-sm"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className={labelCollapseClass}>{VI_MESSAGES.nav.logout}</span>
-            </button>
-          </div>
-        )
+          )}
+          <button
+            type="button"
+            data-testid={floating ? undefined : TEST_IDS.auth.headerLogout}
+            disabled={authState.isLoggingOut}
+            onClick={() => void authActions.logout()}
+            aria-label={VI_MESSAGES.nav.logout}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-control border-2 border-border-strong bg-surface-subtle px-2.5 text-xs font-semibold text-ink-muted hover:border-signal hover:text-ink sm:text-sm"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className={labelCollapseClass}>{VI_MESSAGES.nav.logout}</span>
+          </button>
+        </div>
       ) : (
         <button
           type="button"

@@ -8,6 +8,7 @@ import { getDb, type DbClient } from '../db/client';
 import { gpuSeries, gpuVariants, products } from '../db/schema';
 import { allocateNextLegacyId, allocateUniqueSlug } from '../domain/slug';
 import { AppError } from '../http/errors';
+import { hasActiveRetailGpuVariant } from './hardware-options';
 import {
   assertGpuSeriesNameUnique,
   resolveOptionalPassmark,
@@ -255,14 +256,7 @@ export async function softDeleteAdminGpuSeries(
       throw new AppError('NOT_FOUND');
     }
 
-    const [activeVariant] = await tx
-      .select({ productId: gpuVariants.productId })
-      .from(gpuVariants)
-      .innerJoin(products, eq(products.id, gpuVariants.productId))
-      .where(and(eq(gpuVariants.seriesId, seriesId), isNull(products.deletedAt)))
-      .limit(1);
-
-    if (activeVariant) {
+    if (await hasActiveRetailGpuVariant(seriesId, tx)) {
       throw new AppError('HAS_VARIANTS');
     }
 

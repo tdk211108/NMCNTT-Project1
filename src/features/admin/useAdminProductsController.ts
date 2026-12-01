@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { showToast } from '@/components/ui/toast-store';
 import { apiFetch, apiUpload } from '@/lib/api-client';
 import { formatCommaNumberInput, parsePriceInputDigits } from '@/lib/format';
@@ -18,8 +18,7 @@ import type {
   Category,
   CpuVendor,
 } from '@/shared/types';
-import { AUTH_SESSION_QUERY_KEY } from '@/features/auth/useAuthSession';
-import { handleAdminApiError } from './admin-error';
+import { adminApiFetch, handleAdminApiError, invalidateAdminCatalogCaches } from './admin-error';
 
 export interface ProductFormState {
   mode: 'create' | 'edit';
@@ -217,7 +216,8 @@ export function useAdminProductsController() {
   const productsQuery = useQuery({
     queryKey: ['admin', 'products', category, page, ADMIN_PRODUCTS_PAGE_SIZE],
     queryFn: () =>
-      apiFetch<AdminProductPageResponse>(
+      adminApiFetch<AdminProductPageResponse>(
+        queryClient,
         `/api/admin/products?category=${category}&page=${page}&pageSize=${ADMIN_PRODUCTS_PAGE_SIZE}`,
       ),
     placeholderData: keepPreviousData,
@@ -225,11 +225,8 @@ export function useAdminProductsController() {
 
   const retailSeriesQuery = useQuery({
     queryKey: ['admin', 'gpu-series', 'retail'],
-    queryFn: () => apiFetch<AdminGpuSeriesItem[]>('/api/admin/gpu-series?kind=retail'),
+    queryFn: () => adminApiFetch<AdminGpuSeriesItem[]>(queryClient, '/api/admin/gpu-series?kind=retail'),
   });
-
-  const invalidateSession = () =>
-    queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) => apiUpload<AdminImageUploadResponse>('/api/admin/images', file),
@@ -246,7 +243,7 @@ export function useAdminProductsController() {
       );
       showToast(VI_MESSAGES.admin.uploadSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   const saveMutation = useMutation({
@@ -268,11 +265,10 @@ export function useAdminProductsController() {
     },
     onSuccess: async () => {
       setForm(null);
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
-      await queryClient.invalidateQueries({ queryKey: ['products'] });
+      await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.saveSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   const deleteMutation = useMutation({
@@ -281,25 +277,16 @@ export function useAdminProductsController() {
         method: 'DELETE',
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
-      await queryClient.invalidateQueries({ queryKey: ['products'] });
+      await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.deleteSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
-  const items = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
-  const retailSeries = useMemo(() => retailSeriesQuery.data ?? [], [retailSeriesQuery.data]);
-
-  const existingSockets = useMemo(
-    () => productsQuery.data?.existingSockets ?? [],
-    [productsQuery.data],
-  );
-
-  const existingAibBrands = useMemo(
-    () => productsQuery.data?.existingAibBrands ?? [],
-    [productsQuery.data],
-  );
+  const items = productsQuery.data?.items ?? [];
+  const retailSeries = retailSeriesQuery.data ?? [];
+  const existingSockets = productsQuery.data?.existingSockets ?? [];
+  const existingAibBrands = productsQuery.data?.existingAibBrands ?? [];
 
   const selectedSeries =
     form?.category === 'gpu'
@@ -319,6 +306,8 @@ export function useAdminProductsController() {
       existingAibBrands,
       form,
       isLoading: productsQuery.isLoading,
+      errorMessage: productsQuery.error?.message ?? null,
+      retailSeriesErrorMessage: retailSeriesQuery.error?.message ?? null,
       isFetching: productsQuery.isFetching,
       isUploading: uploadMutation.isPending,
       isSaving: saveMutation.isPending,
@@ -355,7 +344,7 @@ export function useAdminProductsController() {
         if (!form || saveMutation.isPending) return;
         saveMutation.mutate(form);
       },
-      onDelete: (id: string) => deleteMutation.mutate(id),
+      onDelete: (id: string) => deleteMutation.mutateAsync(id),
     },
   };
 }

@@ -52,6 +52,7 @@ export const SERIES_ID_REGEX = /^[A-Za-z0-9-]{2,60}$/;
 export const LEGACY_CPU_ID_REGEX = /^C[0-9]{2,4}$/;
 
 export const VN_PHONE_REGEX = /^0(3|5|7|8|9)\d{8}$/;
+export const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
 export const FULL_NAME_MIN_LEN = 2;
 export const FULL_NAME_MAX_LEN = 50;
 export const STREET_MIN_LEN = 10;
@@ -102,7 +103,6 @@ export const RATE_LIMIT_MAX_FAILURES = 5;
 export const RATE_LIMIT_WINDOW_MINUTES = 15;
 export const RATE_LIMIT_RETENTION_HOURS = 24;
 
-export const ADMIN_SESSION_COOKIE = 'admin_session';
 export const AUTH_SESSION_COOKIE = 'auth_session';
 export const OAUTH_TX_COOKIE = 'oauth_tx';
 export const FB_PENDING_COOKIE = 'fb_pending';
@@ -127,6 +127,9 @@ export const OTP_RESEND_COOLDOWN_SECONDS = 60;
 export const OTP_MAX_ATTEMPTS = 5;
 export const DEFAULT_EMAIL_FROM = 'CoreRaster <no-reply@coreraster.me>';
 export const MY_ORDERS_MAX_ROWS = 100;
+export const COMMENT_MIN_LEN = 2;
+export const COMMENT_MAX_LEN = 1000;
+export const PRODUCT_COMMENTS_MAX_ROWS = 100;
 
 export const WARRANTY_MONTHS = 36;
 export const PACKAGING_DEFAULT = 'full_box' as const;

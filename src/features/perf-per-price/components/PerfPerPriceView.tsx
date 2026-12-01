@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { CpuIcon, GpuCardIcon } from '@/components/ui/Icons';
@@ -230,18 +230,25 @@ function AwardWinnerCard({
           <span>{VI_MESSAGES.catalog.addToCart}</span>
         </Button>
 
-        <Link href={`/products/${winner.id}`} className="w-full sm:w-auto">
-          <Button variant="outline" size="sm" className="min-h-10 w-full sm:w-auto">
-            <span>{msgs.viewDetailAction}</span>
-          </Button>
-        </Link>
+        <ButtonLink
+          href={`/products/${winner.id}`}
+          variant="outline"
+          size="sm"
+          className="w-full sm:w-auto min-h-10"
+        >
+          <span>{msgs.viewDetailAction}</span>
+        </ButtonLink>
 
-        <Link href={`/compare?ids=${winner.id}`} className="w-full sm:w-auto">
-          <Button variant="outline" size="sm" cyber={false} className="min-h-10 w-full sm:w-auto">
-            <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{msgs.compareAction}</span>
-          </Button>
-        </Link>
+        <ButtonLink
+          href={`/compare?ids=${winner.id}`}
+          variant="outline"
+          size="sm"
+          cyber={false}
+          className="w-full sm:w-auto min-h-10"
+        >
+          <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{msgs.compareAction}</span>
+        </ButtonLink>
       </div>
     </Card>
   );

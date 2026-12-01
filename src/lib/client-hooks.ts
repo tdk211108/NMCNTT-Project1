@@ -8,20 +8,12 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from 'react';
+import { useMediaQuery } from './use-media-query';
 
 export const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-function subscribeReducedMotion(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return () => {};
-  }
-  const mql = window.matchMedia(REDUCED_MOTION_QUERY);
-  mql.addEventListener('change', onStoreChange);
-  return () => mql.removeEventListener('change', onStoreChange);
-}
 
 /** Reads `prefers-reduced-motion: reduce` imperatively for animations and effects. */
 export function prefersReducedMotionNow(): boolean {
@@ -34,11 +26,7 @@ export function prefersReducedMotionNow(): boolean {
 
 /** Subscribes reactively to `prefers-reduced-motion: reduce` media query changes. */
 export function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(
-    subscribeReducedMotion,
-    prefersReducedMotionNow,
-    () => false,
-  );
+  return useMediaQuery(REDUCED_MOTION_QUERY);
 }
 
 const subscribeNoop = () => () => {};

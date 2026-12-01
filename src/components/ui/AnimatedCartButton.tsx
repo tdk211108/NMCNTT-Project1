@@ -9,7 +9,6 @@ export interface AnimatedCartButtonProps {
   ariaLabel: string;
   title?: string;
   size?: 'card' | 'detail';
-  variant?: 'outline' | 'primary';
   className?: string;
   testId?: string;
   onAdd: () => void;
@@ -23,7 +22,6 @@ export function AnimatedCartButton({
   ariaLabel,
   title,
   size = 'card',
-  variant = 'outline',
   className = '',
   testId,
   onAdd,
@@ -71,10 +69,6 @@ export function AnimatedCartButton({
   }
 
   const sizeClass = size === 'detail' ? 'h-12 w-12' : 'h-11 w-11';
-  const baseTone =
-    variant === 'primary'
-      ? 'bg-primary text-primary-fg border-border-strong hover:bg-[var(--color-primary-hover)]'
-      : 'bg-surface text-ink border-border-strong hover:border-signal hover:text-accent-ink';
 
   return (
     <motion.button
@@ -87,7 +81,7 @@ export function AnimatedCartButton({
       whileTap={{ scale: 0.91 }}
       onClick={handleClick}
       className={`mtx-shadow-sm relative inline-flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-control border-2 p-0 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${sizeClass} ${
-        phase === 'added' ? 'border-success bg-highlight text-highlight-fg' : baseTone
+        phase === 'added' ? 'border-success bg-highlight text-highlight-fg' : 'bg-surface text-ink border-border-strong hover:border-signal hover:text-accent-ink'
       } ${className}`}
     >
       {phase === 'dropping' ? (

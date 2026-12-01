@@ -8,7 +8,8 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/Button';
+import type { ReactNode } from 'react';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
 import { ProductImage } from '@/components/ui/ProductImage';
 import { formatNumberVi, formatVnd } from '@/lib/format';
@@ -179,67 +180,68 @@ function UpgradeCardActions({
           <span>{VI_MESSAGES.catalog.addToCart}</span>
         </Button>
 
-        <Link href={`/products/${item.id}`}>
-          <Button variant="outline" size="sm">
-            <span>{VI_MESSAGES.tools.upgrade.viewDetailAction}</span>
-          </Button>
-        </Link>
+        <ButtonLink href={`/products/${item.id}`} variant="outline" size="sm">
+          <span>{VI_MESSAGES.tools.upgrade.viewDetailAction}</span>
+        </ButtonLink>
       </div>
 
       {/* Keep PSU check and direct compare strictly paired on a single row down to 360px. */}
       <div className={`grid gap-2 ${item.compareHref ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        <Link
+        <ButtonLink
           href={item.psuHref}
           data-testid={TEST_IDS.upgrade.psuLink(item.id)}
-          className="block min-w-0"
+          variant="outline"
+          size="xs"
+          cyber={false}
+          className="min-w-0 min-h-10 w-full whitespace-nowrap sm:min-h-9"
         >
-          <Button variant="outline" size="xs" cyber={false} className="min-h-10 w-full min-w-0 whitespace-nowrap sm:min-h-9">
-            <Gauge className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{VI_MESSAGES.tools.upgrade.checkPsuAction}</span>
-          </Button>
-        </Link>
+          <Gauge className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{VI_MESSAGES.tools.upgrade.checkPsuAction}</span>
+        </ButtonLink>
 
         {item.compareHref ? (
-          <Link
+          <ButtonLink
             href={item.compareHref}
             data-testid={TEST_IDS.upgrade.compareLink(item.id)}
-            className="block min-w-0"
+            variant="outline"
+            size="xs"
+            cyber={false}
+            className="min-w-0 min-h-10 w-full whitespace-nowrap sm:min-h-9"
           >
-            <Button
-              variant="outline"
-              size="xs"
-              cyber={false}
-              className="min-h-10 w-full min-w-0 whitespace-nowrap sm:min-h-9"
-            >
-              <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{VI_MESSAGES.tools.upgrade.compareDirectAction}</span>
-            </Button>
-          </Link>
+            <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{VI_MESSAGES.tools.upgrade.compareDirectAction}</span>
+          </ButtonLink>
         ) : null}
       </div>
 
       {aibVariantsHref && seriesId ? (
-        <Link
+        <ButtonLink
           href={aibVariantsHref}
           data-testid={TEST_IDS.upgrade.aibVariantsLink(seriesId)}
-          className="block w-full"
+          variant="outline"
+          size="sm"
+          cyber={false}
+          className="w-full"
         >
-          <Button variant="outline" size="sm" cyber={false} className="w-full">
-            <span>{VI_MESSAGES.tools.upgrade.viewAibVariantsAction}</span>
-          </Button>
-        </Link>
+          <span>{VI_MESSAGES.tools.upgrade.viewAibVariantsAction}</span>
+        </ButtonLink>
       ) : null}
     </div>
   );
 }
 
-export function CpuUpgradeCard({
+type UpgradeCardProps<T> = {
+  item: T;
+  onAddToCart: (item: { id: string; name: string; priceVnd: number }) => void;
+};
+
+function UpgradeCardFrame({
   item,
   onAddToCart,
-}: {
-  item: UpgradeCpuItem;
-  onAddToCart: (item: { id: string; name: string; priceVnd: number }) => void;
-}) {
+  children,
+}: UpgradeCardProps<UpgradeCpuItem | UpgradeGpuItem> & { children: ReactNode }) {
+  const gpu = 'seriesId' in item ? item : null;
+
   return (
     <Card
       data-testid={TEST_IDS.upgrade.card(item.id)}
@@ -257,16 +259,18 @@ export function CpuUpgradeCard({
               <Badge variant={vendorBadgeVariant(item.vendor)}>
                 {item.vendor.toUpperCase()}
               </Badge>
+              {gpu ? <Badge variant="aib">{gpu.aibBrand}</Badge> : null}
               {item.upliftPct !== null ? (
                 <Badge variant="accent" data-testid={TEST_IDS.upgrade.uplift(item.id)}>
                   {VI_MESSAGES.tools.upgrade.upliftBadge(item.upliftPct)}
                 </Badge>
               ) : null}
-              {item.sameSocket ? (
+              {'sameSocket' in item && item.sameSocket ? (
                 <Badge variant="success">{VI_MESSAGES.tools.upgrade.sameSocketChipLabel}</Badge>
               ) : null}
             </div>
 
+            {gpu ? <p className="font-mono text-xs text-ink-muted">{gpu.seriesName}</p> : null}
             <Link
               href={`/products/${item.id}`}
               className="font-display text-base font-bold text-ink hover:text-accent-ink hover:underline"
@@ -287,127 +291,15 @@ export function CpuUpgradeCard({
                   : formatNumberVi(item.score.raw)}
               </span>
             </div>
+            {gpu ? (
+              <p className="font-mono text-xs text-ink-muted">
+                {VI_MESSAGES.tools.upgrade.aibVariantsSummary(gpu.variantCount, formatVnd(gpu.priceVnd))}
+              </p>
+            ) : null}
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 border-y border-border py-2 font-mono text-xs">
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.socket}: </span>
-            <span className="font-semibold text-ink">{item.socket}</span>
-          </div>
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.coresThreads}: </span>
-            <span className="font-semibold text-ink">
-              {item.coresTotal}/{item.threadsTotal}
-            </span>
-          </div>
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.psuMax}: </span>
-            <span className="font-semibold text-ink">{item.psuPowerW} W</span>
-          </div>
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.ram}: </span>
-            <span className="font-semibold text-ink">{item.ramSupport}</span>
-          </div>
-        </div>
-
-        {item.warnings.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            {item.warnings.map((w) => (
-              <WarningRow key={`${item.id}-${w.code}`} itemId={item.id} warning={w} />
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      <UpgradeCardActions item={item} onAddToCart={onAddToCart} />
-    </Card>
-  );
-}
-
-export function GpuUpgradeCard({
-  item,
-  onAddToCart,
-}: {
-  item: UpgradeGpuItem;
-  onAddToCart: (item: { id: string; name: string; priceVnd: number }) => void;
-}) {
-  return (
-    <Card
-      data-testid={TEST_IDS.upgrade.card(item.id)}
-      className="flex flex-col justify-between gap-4 border-border-strong"
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex items-start gap-3">
-          <ProductImage
-            src={item.imageUrl}
-            alt={item.name}
-            className="h-20 w-20 shrink-0 border border-border-strong bg-white object-contain p-1.5"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant={vendorBadgeVariant(item.vendor)}>
-                {item.vendor.toUpperCase()}
-              </Badge>
-              <Badge variant="aib">{item.aibBrand}</Badge>
-              {item.upliftPct !== null ? (
-                <Badge variant="accent" data-testid={TEST_IDS.upgrade.uplift(item.id)}>
-                  {VI_MESSAGES.tools.upgrade.upliftBadge(item.upliftPct)}
-                </Badge>
-              ) : null}
-            </div>
-
-            <p className="font-mono text-xs text-ink-muted">{item.seriesName}</p>
-            <Link
-              href={`/products/${item.id}`}
-              className="font-display text-base font-bold text-ink hover:text-accent-ink hover:underline"
-            >
-              {item.name}
-            </Link>
-
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-mono text-xl font-bold tabular-nums text-accent-ink">
-                {formatVnd(item.priceVnd)}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-ink-muted">
-                {item.score.normalized !== null
-                  ? VI_MESSAGES.tools.specs.scoreAndPerfPerPrice(
-                      formatNumberVi(item.score.normalized, 1),
-                      formatNumberVi(item.perfPerPrice, 2),
-                    )
-                  : formatNumberVi(item.score.raw)}
-              </span>
-            </div>
-
-            <p className="font-mono text-xs text-ink-muted">
-              {VI_MESSAGES.tools.upgrade.aibVariantsSummary(
-                item.variantCount,
-                formatVnd(item.priceVnd),
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 border-y border-border py-2 font-mono text-xs">
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.vram}: </span>
-            <span className="font-semibold text-ink">{item.vramGb} GB</span>
-          </div>
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.tbp}: </span>
-            <span className="font-semibold text-ink">{item.tbpW} W</span>
-          </div>
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.length}: </span>
-            <span className="font-semibold text-ink">{item.lengthMm} mm</span>
-          </div>
-          <div>
-            <span className="text-ink-muted">{VI_MESSAGES.tools.specs.thickness}: </span>
-            <span className="font-semibold text-ink">
-              {formatNumberVi(item.slotThickness, 1)} {VI_MESSAGES.tools.specs.slotUnit}
-            </span>
-          </div>
-        </div>
+        {children}
 
         {item.warnings.length > 0 ? (
           <div className="flex flex-col gap-2">
@@ -421,9 +313,63 @@ export function GpuUpgradeCard({
       <UpgradeCardActions
         item={item}
         onAddToCart={onAddToCart}
-        seriesId={item.seriesId}
-        aibVariantsHref={item.aibVariantsHref}
+        seriesId={gpu?.seriesId}
+        aibVariantsHref={gpu?.aibVariantsHref}
       />
     </Card>
+  );
+}
+
+export function CpuUpgradeCard({ item, onAddToCart }: UpgradeCardProps<UpgradeCpuItem>) {
+  return (
+    <UpgradeCardFrame item={item} onAddToCart={onAddToCart}>
+      <div className="grid grid-cols-2 gap-2 border-y border-border py-2 font-mono text-xs">
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.socket}: </span>
+          <span className="font-semibold text-ink">{item.socket}</span>
+        </div>
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.coresThreads}: </span>
+          <span className="font-semibold text-ink">
+            {item.coresTotal}/{item.threadsTotal}
+          </span>
+        </div>
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.psuMax}: </span>
+          <span className="font-semibold text-ink">{item.psuPowerW} W</span>
+        </div>
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.ram}: </span>
+          <span className="font-semibold text-ink">{item.ramSupport}</span>
+        </div>
+      </div>
+    </UpgradeCardFrame>
+  );
+}
+
+export function GpuUpgradeCard({ item, onAddToCart }: UpgradeCardProps<UpgradeGpuItem>) {
+  return (
+    <UpgradeCardFrame item={item} onAddToCart={onAddToCart}>
+      <div className="grid grid-cols-2 gap-2 border-y border-border py-2 font-mono text-xs">
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.vram}: </span>
+          <span className="font-semibold text-ink">{item.vramGb} GB</span>
+        </div>
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.tbp}: </span>
+          <span className="font-semibold text-ink">{item.tbpW} W</span>
+        </div>
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.length}: </span>
+          <span className="font-semibold text-ink">{item.lengthMm} mm</span>
+        </div>
+        <div>
+          <span className="text-ink-muted">{VI_MESSAGES.tools.specs.thickness}: </span>
+          <span className="font-semibold text-ink">
+            {formatNumberVi(item.slotThickness, 1)} {VI_MESSAGES.tools.specs.slotUnit}
+          </span>
+        </div>
+      </div>
+    </UpgradeCardFrame>
   );
 }

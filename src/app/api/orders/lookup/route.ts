@@ -8,14 +8,6 @@ export const dynamic = 'force-dynamic';
 export const POST = withHandler({}, async (request) => {
   const rawBody = await parseJsonBody(request);
   const ipHash = getClientIpHash(request);
-  const payload =
-    rawBody && typeof rawBody === 'object'
-      ? {
-          orderId: (rawBody as { orderId?: unknown }).orderId,
-          phone: (rawBody as { phone?: unknown }).phone,
-        }
-      : { orderId: undefined, phone: undefined };
-
-  const result = await lookupOrder(payload, ipHash);
+  const result = await lookupOrder(rawBody, ipHash);
   return jsonWithHeaders(result);
 });

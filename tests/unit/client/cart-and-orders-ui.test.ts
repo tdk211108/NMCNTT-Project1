@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,52 +7,54 @@ import { PaymentView } from '@/features/checkout/components/PaymentView';
 import { ReviewModal } from '@/features/checkout/components/ReviewModal';
 import { OrderBoardView } from '@/features/orders/components/OrderBoardView';
 import { OrderStatusModal } from '@/features/orders/components/OrderStatusModal';
+import { useAdvanceOrderStage } from '@/features/orders/useAdvanceOrderStage';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { OrderBoard } from '@/shared/types';
 
+const productName = 'AMD Ryzen 7 9800X3D';
+const unitPriceVnd = 13_490_000;
+const board: OrderBoard = {
+  orderId: 'ORD-20261121-0001',
+  stage: 2,
+  isCompleted: false,
+  isCancelled: false,
+  cancelledAt: null,
+  canCancel: false,
+  createdAt: '2026-11-21T10:00:00Z',
+  paymentMethod: 'cod',
+  paymentReference: 'COD-0001',
+  customer: {
+    fullName: 'Nguyen Van A',
+    phoneMasked: '090***6789',
+    addressLine: '123 Duong ABC, Phuong 1, TP HCM',
+    note: null,
+  },
+  items: [
+    {
+      productId: 'cpu-amd-ryzen-7-9800x3d',
+      productName,
+      category: 'cpu',
+      imageUrl: '/icons/order-thumb-test.png',
+      unitPriceVnd,
+      quantity: 1,
+      lineTotalVnd: unitPriceVnd,
+    },
+  ],
+  totalQuantity: 1,
+  subtotalVnd: unitPriceVnd,
+  shippingFeeVnd: 200_000,
+  totalVnd: unitPriceVnd + 200_000,
+  stages: [
+    { stage: 0, label: VI_MESSAGES.orders.stages[0], reachedAt: '2026-11-21T10:00:00Z' },
+    { stage: 1, label: VI_MESSAGES.orders.stages[1], reachedAt: '2026-11-21T10:05:00Z' },
+    { stage: 2, label: VI_MESSAGES.orders.stages[2], reachedAt: '2026-11-21T10:10:00Z' },
+    { stage: 3, label: VI_MESSAGES.orders.stages[3], reachedAt: null },
+    { stage: 4, label: VI_MESSAGES.orders.stages[4], reachedAt: null },
+  ],
+};
+
 describe('Cart and Order UI views', () => {
   it('renders reworked OrderBoardView progress bar, stage-0 cancellation, and OrderStatusModal with preserved stage contracts', () => {
-    const productName = 'AMD Ryzen 7 9800X3D';
-    const unitPriceVnd = 13_490_000;
-    const board: OrderBoard = {
-      orderId: 'ORD-20261121-0001',
-      stage: 2,
-      isCompleted: false,
-      isCancelled: false,
-      cancelledAt: null,
-      canCancel: false,
-      createdAt: '2026-11-21T10:00:00Z',
-      paymentMethod: 'cod',
-      paymentReference: 'COD-0001',
-      customer: {
-        fullName: 'Nguyen Van A',
-        phoneMasked: '090***6789',
-        addressLine: '123 Duong ABC, Phuong 1, TP HCM',
-        note: null,
-      },
-      items: [
-        {
-          productName,
-          category: 'cpu',
-          imageUrl: '/icons/order-thumb-test.png',
-          unitPriceVnd,
-          quantity: 1,
-          lineTotalVnd: unitPriceVnd,
-        },
-      ],
-      totalQuantity: 1,
-      subtotalVnd: unitPriceVnd,
-      shippingFeeVnd: 200_000,
-      totalVnd: unitPriceVnd + 200_000,
-      stages: [
-        { stage: 0, label: VI_MESSAGES.orders.stages[0], reachedAt: '2026-11-21T10:00:00Z' },
-        { stage: 1, label: VI_MESSAGES.orders.stages[1], reachedAt: '2026-11-21T10:05:00Z' },
-        { stage: 2, label: VI_MESSAGES.orders.stages[2], reachedAt: '2026-11-21T10:10:00Z' },
-        { stage: 3, label: VI_MESSAGES.orders.stages[3], reachedAt: null },
-        { stage: 4, label: VI_MESSAGES.orders.stages[4], reachedAt: null },
-      ],
-    };
-
     const baseState = {
       orderId: board.orderId,
       board,
@@ -61,6 +64,7 @@ describe('Cart and Order UI views', () => {
       lookupPhone: '',
       lookupError: null,
       isLookingUp: false,
+      canAdvance: false,
       isAdvancing: false,
       isCancelling: false,
     };
@@ -90,8 +94,26 @@ describe('Cart and Order UI views', () => {
     expect(html).toContain('tabular-nums');
     expect(html).toContain('src="/icons/order-thumb-test.png"');
     expect(html).toContain(`alt="${productName}"`);
+    expect(html).toContain('href="/products/cpu-amd-ryzen-7-9800x3d"');
+    expect(html).toContain('data-testid="order-item-link-cpu-amd-ryzen-7-9800x3d"');
     expect(html).not.toContain('opacity-60');
     expect(html).not.toContain('data-testid="order-cancel-button"');
+    expect(html).not.toContain('data-testid="order-control-advance"');
+    expect(html).not.toContain('data-testid="order-demo-advance"');
+    expect(html).not.toContain('Demo Control');
+
+    const adminHtml = renderToStaticMarkup(
+      createElement(OrderBoardView, {
+        state: {
+          ...baseState,
+          canAdvance: true,
+        },
+        actions: baseActions,
+      }),
+    );
+    expect(adminHtml).toContain('data-testid="order-control-advance"');
+    expect(adminHtml).toContain('[Control] Chuyển trạng thái tiếp theo');
+    expect(adminHtml).not.toContain('Demo');
 
     const stage0Html = renderToStaticMarkup(
       createElement(OrderBoardView, {
@@ -107,12 +129,13 @@ describe('Cart and Order UI views', () => {
       }),
     );
     expect(stage0Html).toContain('data-testid="order-cancel-button"');
-    expect(stage0Html).toContain('data-testid="order-demo-advance"');
+    expect(stage0Html).not.toContain('data-testid="order-control-advance"');
 
     const cancelledHtml = renderToStaticMarkup(
       createElement(OrderBoardView, {
         state: {
           ...baseState,
+          canAdvance: true,
           board: {
             ...board,
             stage: 0,
@@ -126,7 +149,7 @@ describe('Cart and Order UI views', () => {
     );
     expect(cancelledHtml).toContain('data-testid="order-cancelled-message"');
     expect(cancelledHtml).toContain(VI_MESSAGES.orders.cancelledBanner);
-    expect(cancelledHtml).not.toContain('data-testid="order-demo-advance"');
+    expect(cancelledHtml).not.toContain('data-testid="order-control-advance"');
     expect(cancelledHtml).not.toContain('data-testid="order-cancel-button"');
     expect(cancelledHtml).not.toContain('opacity-60');
 
@@ -136,10 +159,8 @@ describe('Cart and Order UI views', () => {
           order: { ...board, stage: 0, canCancel: true },
           accessToken: 'tok-test',
         },
-        isAdvancing: false,
         isCancelling: false,
         onCopyOrderId: vi.fn(),
-        onAdvanceStage: vi.fn(),
         onCancelOrder: vi.fn(),
         onContinueShopping: vi.fn(),
         onViewMyOrders: vi.fn(),
@@ -151,7 +172,8 @@ describe('Cart and Order UI views', () => {
     expect(modalHtml).toContain('data-testid="order-id-display"');
     expect(modalHtml).toContain('data-testid="order-id-copy"');
     expect(modalHtml).toContain('data-testid="order-stage-2"');
-    expect(modalHtml).toContain('data-testid="order-demo-advance"');
+    expect(modalHtml).not.toContain('data-testid="order-control-advance"');
+    expect(modalHtml).not.toContain('data-testid="order-demo-advance"');
     expect(modalHtml).toContain('data-testid="order-cancel-button"');
     expect(modalHtml).toContain('data-testid="order-placed-continue-shopping"');
     expect(modalHtml).toContain('data-testid="order-placed-my-orders"');
@@ -159,6 +181,42 @@ describe('Cart and Order UI views', () => {
     expect(modalHtml).toContain('src="/icons/order-thumb-test.png"');
     expect(modalHtml).not.toContain('<ul');
     expect(modalHtml).not.toContain('<ol');
+  });
+
+  it('advances using the admin session without an order bearer token', async () => {
+    const queryClient = new QueryClient();
+    const queryKey = ['admin', 'order-board', board.orderId, 'admin-user'] as const;
+    const updatedBoard = { ...board, stage: 3 };
+    const fetchOrder = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      () => Promise.resolve(Response.json(updatedBoard)),
+    );
+    const captureAdvance =
+      vi.fn<(advance: ReturnType<typeof useAdvanceOrderStage>['advanceStage']) => void>();
+    function Probe() {
+      const { advanceStage } = useAdvanceOrderStage({ activeBoard: board });
+      captureAdvance(advanceStage);
+      return null;
+    }
+
+    vi.stubGlobal('fetch', fetchOrder);
+    try {
+      renderToStaticMarkup(
+        createElement(QueryClientProvider, { client: queryClient }, createElement(Probe)),
+      );
+      captureAdvance.mock.calls[0][0](board, queryKey);
+      await vi.waitFor(() => expect(queryClient.getQueryData(queryKey)).toEqual(updatedBoard));
+
+      expect(fetchOrder).toHaveBeenCalledOnce();
+      const [url, init] = fetchOrder.mock.calls[0];
+      expect(url).toBe(`/api/orders/${board.orderId}/advance`);
+      expect(init.method).toBe('POST');
+      expect(init.credentials).toBe('same-origin');
+      expect(init.body).toBe(JSON.stringify({ expectedStage: board.stage }));
+      expect(new Headers(init.headers).has('Authorization')).toBe(false);
+    } finally {
+      queryClient.clear();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('renders subtotal and shipping fee breakdown in ReviewModal and PaymentView', () => {
@@ -254,53 +312,62 @@ describe('Cart and Order UI views', () => {
     );
     expect(reviewFreeShipHtml).toContain(VI_MESSAGES.common.freeShippingLabel);
 
-    const paymentHtml = renderToStaticMarkup(
-      createElement(PaymentView, {
-        state: {
-          checkedStorage: true,
-          isAuthLoading: false,
-          isAuthenticated: true,
-          attempt: oneItemAttempt,
-          cardNumber: '',
-          cardHolder: '',
-          cardExpiry: '',
-          cardCvv: '',
-          isSubmitting: false,
-          placedOrderModal: {
-            placedOrder: null,
-            hasCompletedOrder: false,
-            isAdvancing: false,
-            isCancelling: false,
-          },
+    const paymentProps = {
+      state: {
+        checkedStorage: true,
+        isAuthLoading: false,
+        isAuthenticated: true,
+        attempt: oneItemAttempt,
+        cardNumber: '',
+        cardHolder: '',
+        cardExpiry: '',
+        cardCvv: '',
+        isSubmitting: false,
+        placedOrderModal: {
+          placedOrder: null,
+          hasCompletedOrder: false,
+          isCancelling: false,
         },
-        actions: {
-          onChangeCardNumber: vi.fn(),
-          onChangeCardHolder: vi.fn(),
-          onChangeCardExpiry: vi.fn(),
-          onChangeCardCvv: vi.fn(),
-          onConfirmPayment: vi.fn(),
-          onRequestLogin: vi.fn(),
-          placedOrderActions: {
-            openPlacedOrder: vi.fn(),
-            onCopyOrderId: vi.fn(),
-            onAdvanceStage: vi.fn(),
-            onCancelOrder: vi.fn(),
-            onContinueShopping: vi.fn(),
-            onViewMyOrders: vi.fn(),
-            onClose: vi.fn(),
-          },
+      },
+      actions: {
+        onChangeCardNumber: vi.fn(),
+        onChangeCardHolder: vi.fn(),
+        onChangeCardExpiry: vi.fn(),
+        onChangeCardCvv: vi.fn(),
+        onConfirmPayment: vi.fn(),
+        onRequestLogin: vi.fn(),
+        placedOrderActions: {
+          openPlacedOrder: vi.fn(),
+          onCopyOrderId: vi.fn(),
+          onCancelOrder: vi.fn(),
+          onContinueShopping: vi.fn(),
+          onViewMyOrders: vi.fn(),
+          onClose: vi.fn(),
         },
-      }),
-    );
+      },
+    } satisfies Parameters<typeof PaymentView>[0];
+    const paymentHtml = renderToStaticMarkup(createElement(PaymentView, paymentProps));
     expect(paymentHtml).toContain('data-testid="payment-subtotal"');
     expect(paymentHtml).toContain('data-testid="payment-shipping"');
     expect(paymentHtml).toContain('data-testid="payment-total"');
     expect(paymentHtml).toContain('50.000');
+
+    const completedHtml = renderToStaticMarkup(
+      createElement(PaymentView, {
+        ...paymentProps,
+        state: {
+          ...paymentProps.state,
+          attempt: null,
+          placedOrderModal: { ...paymentProps.state.placedOrderModal, hasCompletedOrder: true },
+        },
+      }),
+    );
+    expect(completedHtml).toContain(VI_MESSAGES.orders.placedModalTitle);
+    expect(completedHtml).not.toContain('data-testid="payment-total"');
   });
 
   it('renders CartView advisories, opaque surfaces, tax note, word wrapping, and empty-cart redirect notice', () => {
     const cartBaseState = {
-      hasHydrated: true,
       showEmptyNotice: false,
       isEmpty: false,
       lines: [
@@ -360,6 +427,14 @@ describe('Cart and Order UI views', () => {
       onCancelRemove: vi.fn(),
       onProceedToCheckout: vi.fn(),
     };
+
+    const unhydratedCartHtml = renderToStaticMarkup(
+      createElement(CartView, {
+        state: { ...cartBaseState, isLoading: true, isEmpty: false, lines: [] },
+        actions: cartActions,
+      }),
+    );
+    expect(unhydratedCartHtml).not.toContain(VI_MESSAGES.cart.empty);
 
     const expandedCartHtml = renderToStaticMarkup(
       createElement(CartView, { state: cartBaseState, actions: cartActions }),

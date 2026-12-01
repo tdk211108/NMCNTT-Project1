@@ -10,12 +10,12 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge, Card, orderStatusBadgeVariant } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
-import { formatDateTimeVi, formatDateVi, formatVnd, getProfileInitials } from '@/lib/format';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { formatDateTimeVi, formatDateVi, formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { UserProfileInfo } from '@/shared/types';
@@ -56,8 +56,6 @@ function ProfileHeadingBanner() {
 }
 
 export function ProfileView({ state, actions }: ProfileViewProps) {
-  const [avatarLoadError, setAvatarLoadError] = useState(false);
-
   if (state.isAuthLoading) {
     return <Spinner />;
   }
@@ -73,9 +71,9 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
               <Button variant="primary" onClick={actions.onOpenLogin}>
                 {VI_MESSAGES.nav.login}
               </Button>
-              <Link href="/orders/lookup">
-                <Button variant="outline">{VI_MESSAGES.orders.myOrdersCodeLookupLink}</Button>
-              </Link>
+              <ButtonLink href="/orders/lookup" variant="outline">
+                {VI_MESSAGES.orders.myOrdersCodeLookupLink}
+              </ButtonLink>
             </div>
           }
         />
@@ -90,9 +88,9 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
         <EmptyState
           title={VI_MESSAGES.profile.adminRedirectNote}
           action={
-            <Link href="/admin">
-              <Button variant="primary">{VI_MESSAGES.nav.adminMode}</Button>
-            </Link>
+            <ButtonLink href="/admin" variant="primary">
+              {VI_MESSAGES.nav.adminMode}
+            </ButtonLink>
           }
         />
       </div>
@@ -124,7 +122,6 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
     ? `@${profile.username}`
     : VI_MESSAGES.profile.oauthUsernameFallback;
   const readmeHandle = profile.username ?? profile.displayName;
-  const showAvatarImg = Boolean(profile.avatarUrl) && !avatarLoadError;
 
   return (
     <div data-testid={TEST_IDS.profile.page} className="flex flex-col gap-6">
@@ -189,23 +186,13 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
         <aside className="lg:sticky lg:top-20">
           <Card data-testid={TEST_IDS.profile.sidebar} className="flex flex-col gap-3.5 p-3.5 sm:gap-4 sm:p-5">
             <div className="flex flex-row items-center gap-3.5 sm:gap-4 lg:flex-col lg:items-start">
-              <div
-                data-testid={TEST_IDS.profile.avatar}
-                className="mtx-shadow-sm flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-border-strong bg-surface-elevated sm:h-28 sm:w-28 lg:h-[252px] lg:w-[252px]"
-              >
-                {showAvatarImg && profile.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.displayName}
-                    onError={() => setAvatarLoadError(true)}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="font-display text-2xl font-bold tracking-wider text-ink sm:text-4xl lg:text-6xl">
-                    {getProfileInitials(profile.displayName)}
-                  </span>
-                )}
-              </div>
+              <UserAvatar
+                name={profile.displayName}
+                src={profile.avatarUrl}
+                testId={TEST_IDS.profile.avatar}
+                className="mtx-shadow-sm h-16 w-16 border-2 bg-surface-elevated sm:h-28 sm:w-28 lg:h-[252px] lg:w-[252px]"
+                fallbackClassName="text-2xl tracking-wider text-ink sm:text-4xl lg:text-6xl"
+              />
 
               <div className="min-w-0 flex-1">
                 <h1
@@ -399,11 +386,9 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
                     {option.label}
                   </button>
                 ))}
-                <Link href="/cpu" className="shrink-0">
-                  <Button variant="outline" size="xs">
-                    {VI_MESSAGES.profile.browseMoreCta}
-                  </Button>
-                </Link>
+                <ButtonLink href="/cpu" variant="outline" size="xs" className="shrink-0">
+                  {VI_MESSAGES.profile.browseMoreCta}
+                </ButtonLink>
               </div>
             </Card>
 
@@ -412,9 +397,9 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
                 testId={TEST_IDS.orders.myOrdersEmpty}
                 title={VI_MESSAGES.orders.myOrdersEmpty}
                 action={
-                  <Link href="/cpu">
-                    <Button variant="primary">{VI_MESSAGES.common.backToStore}</Button>
-                  </Link>
+                  <ButtonLink href="/cpu" variant="primary">
+                    {VI_MESSAGES.common.backToStore}
+                  </ButtonLink>
                 }
               />
             ) : state.filteredOrders.length === 0 ? (
@@ -454,11 +439,9 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
                       <span className="font-mono text-base font-bold tabular-nums break-words text-ink">
                         {formatVnd(order.totalVnd)}
                       </span>
-                      <Link href={`/orders/${order.orderId}`}>
-                        <Button variant="outline" size="xs">
-                          {VI_MESSAGES.orders.myOrdersViewDetail}
-                        </Button>
-                      </Link>
+                      <ButtonLink href={`/orders/${order.orderId}`} variant="outline" size="xs">
+                        {VI_MESSAGES.orders.myOrdersViewDetail}
+                      </ButtonLink>
                     </div>
                   </Card>
                 ))}
@@ -496,11 +479,9 @@ export function ProfileView({ state, actions }: ProfileViewProps) {
                       <span className="font-mono text-base font-bold tabular-nums break-words text-ink">
                         {formatVnd(order.totalVnd)}
                       </span>
-                      <Link href={`/orders/${order.orderId}`}>
-                        <Button variant="outline" size="sm">
-                          {VI_MESSAGES.orders.myOrdersViewDetail}
-                        </Button>
-                      </Link>
+                      <ButtonLink href={`/orders/${order.orderId}`} variant="outline" size="sm">
+                        {VI_MESSAGES.orders.myOrdersViewDetail}
+                      </ButtonLink>
                     </div>
                   </div>
                 ))}

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertDialog } from '@/components/ui/AlertDialog';
 import { Card } from '@/components/ui/Card';
 import { CatalogPagination } from '@/components/ui/CatalogPagination';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +15,7 @@ import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { CpuVendor } from '@/shared/types';
 import type { useAdminProductsController } from '../useAdminProductsController';
+import { AdminDeleteConfirmDialog } from './AdminDeleteConfirmDialog';
 
 export type AdminProductsViewProps = ReturnType<typeof useAdminProductsController>;
 
@@ -285,6 +285,11 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
                       </option>
                     ))}
                   </Select>
+                  {state.retailSeriesErrorMessage ? (
+                    <p role="alert" className="text-sm text-danger">
+                      {state.retailSeriesErrorMessage}
+                    </p>
+                  ) : null}
                   <div>
                     <Input
                       label="Hãng AIB"
@@ -373,7 +378,9 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
         </Card>
       ) : null}
 
-      {state.isLoading ? (
+      {state.errorMessage ? (
+        <EmptyState title={state.errorMessage} />
+      ) : state.isLoading ? (
         <Spinner />
       ) : state.items.length === 0 ? (
         <EmptyState title={VI_MESSAGES.common.noData} />
@@ -446,22 +453,11 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
         </div>
       )}
 
-      <AlertDialog
-        open={pendingDeleteId !== null}
-        title={VI_MESSAGES.admin.deleteConfirmTitle}
-        description={VI_MESSAGES.admin.deleteConfirmBody}
-        confirmLabel={VI_MESSAGES.common.delete}
-        cancelLabel={VI_MESSAGES.common.cancel}
-        isConfirming={state.isDeleting}
-        confirmTestId={TEST_IDS.admin.deleteConfirm}
-        cancelTestId={TEST_IDS.admin.deleteCancel}
-        onConfirm={() => {
-          if (pendingDeleteId) {
-            actions.onDelete(pendingDeleteId);
-            setPendingDeleteId(null);
-          }
-        }}
-        onCancel={() => setPendingDeleteId(null)}
+      <AdminDeleteConfirmDialog
+        pendingDeleteId={pendingDeleteId}
+        isDeleting={state.isDeleting}
+        onDelete={actions.onDelete}
+        onClose={() => setPendingDeleteId(null)}
       />
     </div>
   );

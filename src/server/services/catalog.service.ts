@@ -193,11 +193,10 @@ async function queryCpuCardRows(
   limit: number,
   db: DbClient,
   offset = 0,
-): Promise<Array<{ card: ProductCard; seriesId: null }>> {
+): Promise<ProductCard[]> {
   const rows = await db
     .select({
       id: storefrontProductsV.id,
-      category: storefrontProductsV.category,
       name: storefrontProductsV.name,
       priceVnd: storefrontProductsV.priceVnd,
       imageUrl: storefrontProductsV.imageUrl,
@@ -218,22 +217,19 @@ async function queryCpuCardRows(
     .offset(offset);
 
   return rows.map((row) => ({
-    seriesId: null,
-    card: {
-      id: row.id,
-      category: 'cpu' as const,
-      name: row.name,
-      priceVnd: row.priceVnd,
-      imageUrl: row.imageUrl,
-      vendor: row.vendor as CpuVendor,
-      aibBrand: null,
-      isLimitedEdition: false,
-      score: {
-        raw: row.passmarkRaw,
-        normalized: row.normalizedScore,
-      },
-      summary: buildCpuSummary(row),
+    id: row.id,
+    category: 'cpu' as const,
+    name: row.name,
+    priceVnd: row.priceVnd,
+    imageUrl: row.imageUrl,
+    vendor: row.vendor as CpuVendor,
+    aibBrand: null,
+    isLimitedEdition: false,
+    score: {
+      raw: row.passmarkRaw,
+      normalized: row.normalizedScore,
     },
+    summary: buildCpuSummary(row),
   }));
 }
 
@@ -243,17 +239,15 @@ async function queryGpuCardRows(
   limit: number,
   db: DbClient,
   offset = 0,
-): Promise<Array<{ card: ProductCard; seriesId: string | null }>> {
+): Promise<ProductCard[]> {
   const rows = await db
     .select({
       id: storefrontProductsV.id,
-      category: storefrontProductsV.category,
       name: storefrontProductsV.name,
       priceVnd: storefrontProductsV.priceVnd,
       imageUrl: storefrontProductsV.imageUrl,
       vendor: storefrontProductsV.vendor,
       aibBrand: storefrontProductsV.aibBrand,
-      seriesId: storefrontProductsV.seriesId,
       isLimitedEdition: storefrontProductsV.isLimitedEdition,
       passmarkRaw: storefrontProductsV.passmarkRaw,
       normalizedScore: storefrontProductsV.normalizedScore,
@@ -268,25 +262,22 @@ async function queryGpuCardRows(
     .offset(offset);
 
   return rows.map((row) => ({
-    seriesId: row.seriesId,
-    card: {
-      id: row.id,
-      category: 'gpu' as const,
-      name: row.name,
-      priceVnd: row.priceVnd,
-      imageUrl: row.imageUrl,
-      vendor: row.vendor as GpuVendor,
-      aibBrand: row.aibBrand,
-      isLimitedEdition: row.isLimitedEdition,
-      score: {
-        raw: row.passmarkRaw,
-        normalized: row.normalizedScore,
-      },
-      summary: buildGpuSummary({
-        vramGb: row.vramGb,
-        memoryType: row.memoryType ?? '',
-      }),
+    id: row.id,
+    category: 'gpu' as const,
+    name: row.name,
+    priceVnd: row.priceVnd,
+    imageUrl: row.imageUrl,
+    vendor: row.vendor as GpuVendor,
+    aibBrand: row.aibBrand,
+    isLimitedEdition: row.isLimitedEdition,
+    score: {
+      raw: row.passmarkRaw,
+      normalized: row.normalizedScore,
     },
+    summary: buildGpuSummary({
+      vramGb: row.vramGb,
+      memoryType: row.memoryType ?? '',
+    }),
   }));
 }
 
@@ -375,7 +366,7 @@ export async function listProducts(
     );
 
     return {
-      items: perVendorRows.flatMap((group) => group.map((row) => row.card)),
+      items: perVendorRows.flat(),
       facets,
       total,
       vendorTotals,
@@ -401,7 +392,7 @@ export async function listProducts(
         : await queryGpuCardRows(whereClause, orderBy, pageSize, db, offset);
 
     return {
-      items: rows.map((row) => row.card),
+      items: rows,
       facets,
       total,
       pagination: {
@@ -419,17 +410,15 @@ export async function listProducts(
       : queryGpuCardRows(whereClause, orderBy, CATALOG_MAX_RESULTS, db),
   ]);
 
-  const items = rows.map((row) => row.card);
-
   return {
-    items,
+    items: rows,
     facets,
-    total: items.length,
+    total: rows.length,
   };
 }
 
-function orderCardsByIds(rows: Array<{ card: ProductCard }>, orderedIds: readonly string[]): ProductCard[] {
-  const byId = new Map(rows.map((row) => [row.card.id, row.card]));
+function orderCardsByIds(cards: ProductCard[], orderedIds: readonly string[]): ProductCard[] {
+  const byId = new Map(cards.map((card) => [card.id, card]));
   return orderedIds.map((id) => byId.get(id)).filter((card): card is ProductCard => Boolean(card));
 }
 

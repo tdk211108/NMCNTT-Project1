@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import Link from 'next/link';
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react';
 import type { UiSoundKind } from '@/lib/ui-sound';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'demo';
@@ -128,5 +129,28 @@ export function Button({
 
       <span className="relative z-10 inline-flex items-center justify-center gap-1.5">{children}</span>
     </button>
+  );
+}
+
+type ButtonLinkProps = ComponentProps<typeof Link> &
+  Pick<ButtonProps, 'variant' | 'size' | 'cyber' | 'cyberTag' | 'sfx'>;
+
+export function ButtonLink({
+  variant,
+  size,
+  cyber,
+  cyberTag,
+  sfx,
+  className,
+  children,
+  ...rest
+}: ButtonLinkProps) {
+  const { classes, useCyber } = getButtonClassNames({ variant, size, cyber, className });
+
+  return (
+    <Link {...rest} className={classes} data-sfx={sfx}>
+      {useCyber ? <CyberButtonLayers cyberTag={cyberTag} glitchContent={children} /> : null}
+      <span className="relative z-10 inline-flex items-center justify-center gap-1.5">{children}</span>
+    </Link>
   );
 }

@@ -5,7 +5,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
 const COMPACT_DESKTOP_QUERY = '(max-width: 1023px)';
 
-function useMediaQuery(query: string): boolean {
+export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {

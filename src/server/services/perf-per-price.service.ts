@@ -16,6 +16,26 @@ import { storefrontProductsV } from '../db/views';
 import { buildCpuAwards, buildGpuAwards } from '../domain/awards';
 import { rankByPerfPerPrice } from '../domain/scoring';
 
+type RankingRow = Pick<
+  typeof storefrontProductsV.$inferSelect,
+  'id' | 'name' | 'vendor' | 'aibBrand' | 'priceVnd' | 'passmarkRaw' | 'normalizedScore'
+>;
+
+function rankRows(rows: RankingRow[], maxPriceVnd?: number) {
+  return rankByPerfPerPrice(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      vendor: row.vendor as ChipVendor,
+      aibBrand: row.aibBrand,
+      priceVnd: row.priceVnd,
+      passmarkRaw: row.passmarkRaw,
+      normalizedScore: row.normalizedScore,
+    })),
+    maxPriceVnd,
+  );
+}
+
 export async function getPerfPerPriceRanking(
   query: PerfPerPriceQuery,
   db: DbClient = getDb(),
@@ -45,24 +65,12 @@ export async function getPerfPerPriceRanking(
         psuPowerW: cpuSpecs.psuPowerW,
         tdpW: cpuSpecs.tdpW,
         l3CacheMb: cpuSpecs.l3CacheMb,
-        boostClockGhz: cpuSpecs.boostClockGhz,
       })
       .from(storefrontProductsV)
       .innerJoin(cpuSpecs, eq(cpuSpecs.productId, storefrontProductsV.id))
       .where(and(...conditions));
 
-    items = rankByPerfPerPrice(
-      rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        vendor: row.vendor as ChipVendor,
-        aibBrand: row.aibBrand,
-        priceVnd: row.priceVnd,
-        passmarkRaw: row.passmarkRaw,
-        normalizedScore: row.normalizedScore,
-      })),
-      query.maxPriceVnd,
-    );
+    items = rankRows(rows, query.maxPriceVnd);
 
     awards = buildCpuAwards(
       rows.map((row) => ({
@@ -77,7 +85,6 @@ export async function getPerfPerPriceRanking(
         psuPowerW: row.psuPowerW,
         tdpW: row.tdpW,
         l3CacheMb: row.l3CacheMb,
-        boostClockGhz: row.boostClockGhz,
         passmarkRaw: row.passmarkRaw,
         normalizedScore: row.normalizedScore,
       })),
@@ -106,18 +113,7 @@ export async function getPerfPerPriceRanking(
       .innerJoin(gpuSeries, eq(gpuSeries.id, gpuVariants.seriesId))
       .where(and(...conditions));
 
-    items = rankByPerfPerPrice(
-      rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        vendor: row.vendor as ChipVendor,
-        aibBrand: row.aibBrand,
-        priceVnd: row.priceVnd,
-        passmarkRaw: row.passmarkRaw,
-        normalizedScore: row.normalizedScore,
-      })),
-      query.maxPriceVnd,
-    );
+    items = rankRows(rows, query.maxPriceVnd);
 
     awards = buildGpuAwards(
       rows.map((row) => ({

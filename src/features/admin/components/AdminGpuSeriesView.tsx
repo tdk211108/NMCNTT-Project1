@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertDialog } from '@/components/ui/AlertDialog';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
@@ -13,6 +12,7 @@ import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { GpuVendor } from '@/shared/types';
 import type { useAdminGpuSeriesController } from '../useAdminGpuSeriesController';
+import { AdminDeleteConfirmDialog } from './AdminDeleteConfirmDialog';
 
 export type AdminGpuSeriesViewProps = ReturnType<typeof useAdminGpuSeriesController>;
 
@@ -183,7 +183,9 @@ export function AdminGpuSeriesView({ state, actions }: AdminGpuSeriesViewProps) 
         </Card>
       ) : null}
 
-      {state.isLoading ? (
+      {state.errorMessage ? (
+        <EmptyState title={state.errorMessage} />
+      ) : state.isLoading ? (
         <Spinner />
       ) : state.items.length === 0 ? (
         <EmptyState title={VI_MESSAGES.common.noData} />
@@ -244,22 +246,11 @@ export function AdminGpuSeriesView({ state, actions }: AdminGpuSeriesViewProps) 
         </ResponsiveTableWrapper>
       )}
 
-      <AlertDialog
-        open={pendingDeleteId !== null}
-        title={VI_MESSAGES.admin.deleteConfirmTitle}
-        description={VI_MESSAGES.admin.deleteConfirmBody}
-        confirmLabel={VI_MESSAGES.common.delete}
-        cancelLabel={VI_MESSAGES.common.cancel}
-        isConfirming={state.isDeleting}
-        confirmTestId={TEST_IDS.admin.deleteConfirm}
-        cancelTestId={TEST_IDS.admin.deleteCancel}
-        onConfirm={() => {
-          if (pendingDeleteId) {
-            actions.onDelete(pendingDeleteId);
-            setPendingDeleteId(null);
-          }
-        }}
-        onCancel={() => setPendingDeleteId(null)}
+      <AdminDeleteConfirmDialog
+        pendingDeleteId={pendingDeleteId}
+        isDeleting={state.isDeleting}
+        onDelete={actions.onDelete}
+        onClose={() => setPendingDeleteId(null)}
       />
     </div>
   );

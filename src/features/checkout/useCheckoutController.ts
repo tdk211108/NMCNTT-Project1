@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { showToast } from '@/components/ui/toast-store';
@@ -13,6 +13,7 @@ import { useCartQuote } from '@/features/cart/useCartQuote';
 import { usePlacedOrderPopup } from '@/features/orders/usePlacedOrderPopup';
 import {
   ADDRESS_DATASET_DATE,
+  CONTROL_CHAR_REGEX,
   FULL_NAME_MAX_LEN,
   FULL_NAME_MIN_LEN,
   NOTE_MAX_LEN,
@@ -44,7 +45,7 @@ const checkoutFormSchema = z.object({
         return (
           norm.length >= FULL_NAME_MIN_LEN &&
           norm.length <= FULL_NAME_MAX_LEN &&
-          !/[\u0000-\u001F\u007F]/.test(norm)
+          !CONTROL_CHAR_REGEX.test(norm)
         );
       },
       VI_MESSAGES.checkout.validation.fullName,
@@ -62,14 +63,21 @@ const checkoutFormSchema = z.object({
     .refine(
       (v) => {
         const norm = normalizeWhitespaceNfc(v);
-        return norm.length >= STREET_MIN_LEN && norm.length <= STREET_MAX_LEN;
+        return (
+          norm.length >= STREET_MIN_LEN &&
+          norm.length <= STREET_MAX_LEN &&
+          !CONTROL_CHAR_REGEX.test(norm)
+        );
       },
       VI_MESSAGES.checkout.validation.street,
     ),
   note: z
     .string()
     .refine(
-      (v) => normalizeWhitespaceNfc(v).length <= NOTE_MAX_LEN,
+      (v) => {
+        const norm = normalizeWhitespaceNfc(v);
+        return norm.length <= NOTE_MAX_LEN && !CONTROL_CHAR_REGEX.test(norm);
+      },
       VI_MESSAGES.checkout.validation.note,
     )
     .optional(),
@@ -86,7 +94,7 @@ export function useCheckoutController() {
   const [reviewAttempt, setReviewAttempt] = useState<StoredCheckoutAttempt | null>(null);
   const [countdown, setCountdown] = useState(REVIEW_COUNTDOWN_SECONDS);
 
-  const { items, hasHydrated, quote } = useCartQuote('checkout', { requireItems: true });
+  const { items, hasHydrated, quote } = useCartQuote('checkout');
 
   useEffect(() => {
     if (
@@ -149,7 +157,7 @@ export function useCheckoutController() {
       }),
   });
 
-  const createOrderMutation = usePlaceOrder({
+  const { isPending: isSubmittingOrder, mutate: placeOrder } = usePlaceOrder({
     onBeforeRedirect: clearReviewAndRedirect,
     onOrderPlaced: (res) => {
       setReviewAttempt(null);
@@ -196,36 +204,29 @@ export function useCheckoutController() {
     }
   }
 
-  function confirmReviewNow() {
-    if (!reviewAttempt || createOrderMutation.isPending) {
-      return;
-    }
+  const proceedFromReview = useCallback(() => {
+    if (!reviewAttempt || isSubmittingOrder) return;
     if (reviewAttempt.request.paymentMethod === 'cod') {
-      createOrderMutation.mutate(reviewAttempt.request);
+      placeOrder(reviewAttempt.request);
       return;
     }
     setReviewAttempt(null);
     router.push('/checkout/payment');
-  }
+  }, [reviewAttempt, isSubmittingOrder, placeOrder, router]);
 
   useEffect(() => {
-    if (!reviewAttempt || createOrderMutation.isPending) {
+    if (!reviewAttempt || isSubmittingOrder) {
       return;
     }
     const timer = window.setTimeout(() => {
       if (countdown <= 1) {
-        if (reviewAttempt.request.paymentMethod === 'cod') {
-          createOrderMutation.mutate(reviewAttempt.request);
-        } else {
-          setReviewAttempt(null);
-          router.push('/checkout/payment');
-        }
+        proceedFromReview();
         return;
       }
       setCountdown((prev) => prev - 1);
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [reviewAttempt, countdown, createOrderMutation, router]);
+  }, [reviewAttempt, countdown, isSubmittingOrder, proceedFromReview]);
 
   return {
     state: {
@@ -242,7 +243,7 @@ export function useCheckoutController() {
       isPreparing: prepareMutation.isPending,
       reviewAttempt,
       countdown,
-      isSubmittingOrder: createOrderMutation.isPending,
+      isSubmittingOrder,
       placedOrderModal: placedOrderPopup.state,
     },
     actions: {
@@ -255,11 +256,11 @@ export function useCheckoutController() {
       },
       onSubmitForm: form.handleSubmit(onSubmitForm),
       onCancelReview: () => {
-        if (createOrderMutation.isPending) return;
+        if (isSubmittingOrder) return;
         clearCheckoutAttempt();
         setReviewAttempt(null);
       },
-      onConfirmReviewNow: confirmReviewNow,
+      onConfirmReviewNow: proceedFromReview,
       onRequestLogin: () =>
         authActions.openAuthModal({
           tab: 'login',

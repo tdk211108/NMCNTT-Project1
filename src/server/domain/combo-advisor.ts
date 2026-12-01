@@ -48,14 +48,14 @@ export interface ComboGpuVariantInput {
   normalizedScore: number;
 }
 
-export interface ComboPurposeProfile {
+interface ComboPurposeProfile {
   targetGpuShare: number;
   targetCpuShare: number;
   gpuWeight: number;
   cpuWeight: number;
 }
 
-export const COMBO_PURPOSE_PROFILES: Record<ComboPurpose, ComboPurposeProfile> = {
+const COMBO_PURPOSE_PROFILES: Record<ComboPurpose, ComboPurposeProfile> = {
   gaming_aaa: {
     targetGpuShare: 0.65,
     targetCpuShare: 0.35,
@@ -117,16 +117,6 @@ function computePurposeBonus(gpu: ComboGpuVariantInput, purpose: ComboPurpose): 
     return gpu.vramGb >= 16 ? 3 : gpu.vramGb >= 12 ? 1.5 : 0;
   }
   return 0;
-}
-
-/**
- * Collapses active AIB GPU variants down to one value-optimal representative per series
- * (cheapest active price, breaking exact price ties against Limited Edition SKUs).
- */
-export function selectRepresentativeGpus(
-  variants: readonly ComboGpuVariantInput[],
-): ComboGpuVariantInput[] {
-  return selectRepresentativeGpuList(variants);
 }
 
 function evaluatePair(
@@ -252,7 +242,7 @@ export function recommendCombos(input: RecommendCombosInput): RecommendCombosOut
   const targetGpuSharePct = Math.round(profile.targetGpuShare * 100);
   const targetCpuSharePct = 100 - targetGpuSharePct;
 
-  const repGpus = selectRepresentativeGpus(input.gpus);
+  const repGpus = selectRepresentativeGpuList(input.gpus);
   if (input.cpus.length === 0 || repGpus.length === 0) {
     return {
       targetGpuSharePct,

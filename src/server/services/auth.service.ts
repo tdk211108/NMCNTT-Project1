@@ -23,7 +23,7 @@ import {
 import { hashPassword, isValidScryptHashFormat, verifyPassword } from '../auth/password';
 import { createAdminSessionUser } from '../auth/session';
 import { getDb, type DbClient } from '../db/client';
-import { oauthAccounts, orders, users } from '../db/schema';
+import { oauthAccounts, orders, productComments, users } from '../db/schema';
 import { sendEmail, type EmailSender } from '../email/resend';
 import { buildOtpEmailTemplate } from '../email/templates';
 import { AppError, extractPgError } from '../http/errors';
@@ -263,12 +263,11 @@ export async function verifyRegistrationOtp(
 
 // Google OAuth only; Facebook enters via resolveFacebookOAuthLogin + verifyFacebookEmailOtp.
 export async function upsertOAuthUser(
-  profile: OAuthUserProfile,
+  profile: OAuthUserProfile<'google'>,
   db: DbClient = getDb(),
 ): Promise<SessionUser> {
   return db.transaction(async (tx) => {
-    const verifiedGoogleEmail =
-      profile.provider === 'google' && profile.emailVerified ? profile.email : null;
+    const verifiedGoogleEmail = profile.emailVerified ? profile.email : null;
 
     const [existingLink] = await tx
       .select({ user: users })
@@ -448,7 +447,8 @@ export async function verifyFacebookEmailOtp(
           eq(oauthAccounts.providerAccountId, pending.providerAccountId),
         ),
       )
-      .limit(1);
+      .limit(1)
+      .for('update', { of: users });
 
     const [emailOwner] = await tx
       .select()
@@ -462,6 +462,11 @@ export async function verifyFacebookEmailOtp(
           .update(orders)
           .set({ userId: emailOwner.id })
           .where(eq(orders.userId, legacyLink.user.id));
+
+        await tx
+          .update(productComments)
+          .set({ userId: emailOwner.id })
+          .where(eq(productComments.userId, legacyLink.user.id));
 
         await tx
           .update(oauthAccounts)

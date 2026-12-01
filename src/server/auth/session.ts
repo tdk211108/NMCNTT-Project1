@@ -3,7 +3,6 @@ import 'server-only';
 import { SignJWT, jwtVerify } from 'jose';
 import type { NextRequest, NextResponse } from 'next/server';
 import {
-  ADMIN_SESSION_COOKIE,
   ADMIN_SESSION_TTL_HOURS,
   AUTH_SESSION_COOKIE,
   CUSTOMER_SESSION_TTL_DAYS,
@@ -135,11 +134,6 @@ export async function requireSession(request: NextRequest): Promise<SessionUser>
   return user;
 }
 
-export async function isAdminRequest(request: NextRequest): Promise<boolean> {
-  const user = await getSessionUser(request);
-  return user?.role === 'admin';
-}
-
 export async function requireAdmin(request: NextRequest): Promise<SessionUser> {
   const user = await requireSession(request);
   if (user.role !== 'admin') {
@@ -170,14 +164,13 @@ export function setSessionCookie(
 }
 
 export function clearSessionCookie(response: NextResponse): void {
-  const expiredBase = {
+  response.cookies.set({
+    name: AUTH_SESSION_COOKIE,
     value: '',
     httpOnly: true,
-    sameSite: 'lax' as const,
+    sameSite: 'lax',
     path: '/',
     secure: process.env.NODE_ENV === 'production',
     maxAge: 0,
-  };
-  response.cookies.set({ name: AUTH_SESSION_COOKIE, ...expiredBase });
-  response.cookies.set({ name: ADMIN_SESSION_COOKIE, ...expiredBase });
+  });
 }

@@ -19,7 +19,7 @@ export function resolveEmailFrom(): string {
   return (process.env.EMAIL_FROM ?? '').trim() || DEFAULT_EMAIL_FROM;
 }
 
-export function resolveResendApiUrl(): string {
+function resolveResendApiUrl(): string {
   return (process.env.RESEND_API_URL ?? '').trim() || DEFAULT_RESEND_API_URL;
 }
 

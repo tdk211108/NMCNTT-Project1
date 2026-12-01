@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { Button } from '@/components/ui/Button';
+import { ButtonLink } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Feedback';
 import { buildPageMetadata } from '@/lib/metadata';
 import { VI_MESSAGES } from '@/shared/messages/vi';
@@ -20,12 +19,12 @@ export default function NotFoundPage() {
         description={VI_MESSAGES.errors.notFoundDesc}
         action={
           <div className="flex flex-wrap justify-center gap-3">
-            <Link href="/" data-testid={TEST_IDS.errors.backHomeButton}>
-              <Button variant="primary">{VI_MESSAGES.errors.backHomeAction}</Button>
-            </Link>
-            <Link href="/cpu">
-              <Button variant="outline">{VI_MESSAGES.errors.browseCpuAction}</Button>
-            </Link>
+            <ButtonLink href="/" data-testid={TEST_IDS.errors.backHomeButton} variant="primary">
+              {VI_MESSAGES.errors.backHomeAction}
+            </ButtonLink>
+            <ButtonLink href="/cpu" variant="outline">
+              {VI_MESSAGES.errors.browseCpuAction}
+            </ButtonLink>
           </div>
         }
       />

@@ -1,8 +1,7 @@
-import Link from 'next/link';
 import { AnimatedCopyButton } from '@/components/ui/AnimatedCopyButton';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
-import { Badge, Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { Input } from '@/components/ui/Input';
 import { formatVnd } from '@/lib/format';
@@ -10,6 +9,7 @@ import { OrderStatusModal } from '@/features/orders/components/OrderStatusModal'
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { usePaymentController } from '../usePaymentController';
+import { CheckoutAuthGate, OrderTotalsRows } from './CheckoutSummaryParts';
 
 export type PaymentViewProps = ReturnType<typeof usePaymentController>;
 
@@ -19,64 +19,53 @@ export function PaymentView({ state, actions }: PaymentViewProps) {
   }
 
   if (!state.isAuthenticated) {
-    return (
-      <EmptyState
-        testId={TEST_IDS.orders.checkoutAuthGate}
-        title={VI_MESSAGES.orders.checkoutAuthTitle}
-        description={VI_MESSAGES.orders.checkoutAuthDesc}
-        action={
-          <Button
-            variant="primary"
-            data-testid={TEST_IDS.orders.checkoutAuthLogin}
-            onClick={actions.onRequestLogin}
-          >
-            {VI_MESSAGES.orders.checkoutAuthButton}
-          </Button>
-        }
-      />
-    );
+    return <CheckoutAuthGate onRequestLogin={actions.onRequestLogin} />;
   }
 
-  if (!state.attempt) {
-    if (state.placedOrderModal.placedOrder || state.placedOrderModal.hasCompletedOrder) {
-      return (
-        <>
-          <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-            <h1 className="font-display text-2xl font-bold text-ink">
-              {VI_MESSAGES.orders.placedModalTitle}
-            </h1>
-            <Card className="border-success bg-highlight text-sm font-medium text-highlight-fg">
-              {VI_MESSAGES.orders.placedModalSubtitle}
-            </Card>
-          </div>
-          <OrderStatusModal
-            placedOrder={state.placedOrderModal.placedOrder}
-            isAdvancing={state.placedOrderModal.isAdvancing}
-            isCancelling={state.placedOrderModal.isCancelling}
-            onCopyOrderId={actions.placedOrderActions.onCopyOrderId}
-            onAdvanceStage={actions.placedOrderActions.onAdvanceStage}
-            onCancelOrder={actions.placedOrderActions.onCancelOrder}
-            onContinueShopping={actions.placedOrderActions.onContinueShopping}
-            onViewMyOrders={actions.placedOrderActions.onViewMyOrders}
-            onClose={actions.placedOrderActions.onClose}
-          />
-        </>
-      );
-    }
+  const { attempt, placedOrderModal } = state;
 
-    return (
-      <EmptyState
-        title={VI_MESSAGES.checkout.missingAttemptNotice}
-        action={
-          <Link href="/cart">
-            <Button variant="primary">{VI_MESSAGES.nav.cart}</Button>
-          </Link>
-        }
+  return (
+    <>
+      {attempt ? (
+        <PaymentDetails attempt={attempt} state={state} actions={actions} />
+      ) : placedOrderModal.placedOrder || placedOrderModal.hasCompletedOrder ? (
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+          <h1 className="font-display text-2xl font-bold text-ink">
+            {VI_MESSAGES.orders.placedModalTitle}
+          </h1>
+          <Card className="border-success bg-highlight text-sm font-medium text-highlight-fg">
+            {VI_MESSAGES.orders.placedModalSubtitle}
+          </Card>
+        </div>
+      ) : (
+        <EmptyState
+          title={VI_MESSAGES.checkout.missingAttemptNotice}
+          action={
+            <ButtonLink href="/cart" variant="primary">
+              {VI_MESSAGES.nav.cart}
+            </ButtonLink>
+          }
+        />
+      )}
+      <OrderStatusModal
+        placedOrder={placedOrderModal.placedOrder}
+        isCancelling={placedOrderModal.isCancelling}
+        onCopyOrderId={actions.placedOrderActions.onCopyOrderId}
+        onCancelOrder={actions.placedOrderActions.onCancelOrder}
+        onContinueShopping={actions.placedOrderActions.onContinueShopping}
+        onViewMyOrders={actions.placedOrderActions.onViewMyOrders}
+        onClose={actions.placedOrderActions.onClose}
       />
-    );
-  }
+    </>
+  );
+}
 
-  const { prepared } = state.attempt;
+function PaymentDetails({
+  attempt,
+  state,
+  actions,
+}: PaymentViewProps & { attempt: NonNullable<PaymentViewProps['state']['attempt']> }) {
+  const { prepared } = attempt;
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
@@ -182,37 +171,7 @@ export function PaymentView({ state, actions }: PaymentViewProps) {
       )}
 
       <Card className="flex flex-col gap-2 text-sm">
-        <div className="flex justify-between">
-          <span className="text-ink-muted">{VI_MESSAGES.cart.subtotal}</span>
-          <span
-            data-testid={TEST_IDS.checkout.paymentSubtotal}
-            className="font-mono font-medium tabular-nums text-ink"
-          >
-            {formatVnd(prepared.quote.subtotalVnd)}
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-ink-muted">{VI_MESSAGES.cart.shippingFee}</span>
-          <span
-            data-testid={TEST_IDS.checkout.paymentShipping}
-            className="font-mono font-medium tabular-nums text-ink"
-          >
-            {prepared.quote.freeShipping ? (
-              <Badge variant="success">{VI_MESSAGES.common.freeShippingLabel}</Badge>
-            ) : (
-              formatVnd(prepared.quote.shippingFeeVnd)
-            )}
-          </span>
-        </div>
-        <div className="flex justify-between border-t-2 border-border pt-2 text-base font-bold">
-          <span className="text-ink">{VI_MESSAGES.cart.total}</span>
-          <span
-            data-testid={TEST_IDS.checkout.paymentTotal}
-            className="font-mono tabular-nums text-accent-ink"
-          >
-            {formatVnd(prepared.quote.totalVnd)}
-          </span>
-        </div>
+        <OrderTotalsRows variant="payment" totals={prepared.quote} />
       </Card>
 
       <Button
@@ -224,18 +183,6 @@ export function PaymentView({ state, actions }: PaymentViewProps) {
       >
         {VI_MESSAGES.checkout.paymentConfirmCompleted}
       </Button>
-
-      <OrderStatusModal
-        placedOrder={state.placedOrderModal.placedOrder}
-        isAdvancing={state.placedOrderModal.isAdvancing}
-        isCancelling={state.placedOrderModal.isCancelling}
-        onCopyOrderId={actions.placedOrderActions.onCopyOrderId}
-        onAdvanceStage={actions.placedOrderActions.onAdvanceStage}
-        onCancelOrder={actions.placedOrderActions.onCancelOrder}
-        onContinueShopping={actions.placedOrderActions.onContinueShopping}
-        onViewMyOrders={actions.placedOrderActions.onViewMyOrders}
-        onClose={actions.placedOrderActions.onClose}
-      />
     </div>
   );
 }

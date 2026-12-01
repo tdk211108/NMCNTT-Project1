@@ -7,9 +7,8 @@ import {
   Scale,
   TrendingUp,
 } from 'lucide-react';
-import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DecryptedText } from './DecryptedText';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
@@ -23,6 +22,41 @@ import { HERO_VIDEO_PATH } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { useHomeController } from '../useHomeController';
+
+const DIAGNOSTIC_TOOLS = [
+  {
+    href: '/compare',
+    icon: Scale,
+    title: VI_MESSAGES.tools.compare.title,
+    description: VI_MESSAGES.home.compareShortcutDesc,
+    label: VI_MESSAGES.nav.compare,
+    testId: TEST_IDS.home.toolCompare,
+  },
+  {
+    href: '/tools/psu',
+    icon: Gauge,
+    title: VI_MESSAGES.tools.psu.title,
+    description: VI_MESSAGES.home.psuShortcutDesc,
+    label: VI_MESSAGES.nav.psu,
+    testId: TEST_IDS.home.toolPsu,
+  },
+  {
+    href: '/tools/combo',
+    icon: Layers,
+    title: VI_MESSAGES.tools.combo.title,
+    description: VI_MESSAGES.home.comboShortcutDesc,
+    label: VI_MESSAGES.nav.combo,
+    testId: TEST_IDS.home.toolCombo,
+  },
+  {
+    href: '/tools/upgrade',
+    icon: TrendingUp,
+    title: VI_MESSAGES.tools.upgrade.title,
+    description: VI_MESSAGES.home.upgradeShortcutDesc,
+    label: VI_MESSAGES.nav.upgrade,
+    testId: TEST_IDS.home.toolUpgrade,
+  },
+];
 
 export type HomeViewProps = ReturnType<typeof useHomeController>;
 
@@ -169,7 +203,7 @@ export function HomeView({ state, actions }: HomeViewProps) {
           {/* Full-bleed background video spanning 100% width and height across every viewport (mobile to 2K/4K/ultrawide) */}
           <div
             aria-hidden="true"
-            className="hero-video-mask pointer-events-none absolute inset-0 z-0 h-full w-full"
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full"
           >
             <video
               ref={videoRef}
@@ -234,36 +268,35 @@ export function HomeView({ state, actions }: HomeViewProps) {
               </p>
 
               <div className="mt-5 grid w-full grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-4">
-                <a
+                <ButtonLink
                   href="#featured-cpu"
+                  cyberTag="01"
                   data-testid={TEST_IDS.home.heroScrollCta}
-                  className="mtx-cyber-btn mtx-cyber-primary col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control border-2 px-4 py-2 text-sm font-bold tracking-wide motion-safe:transition-[transform,background-color,border-color,color] duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal sm:w-auto sm:px-4.5"
+                  className="col-span-2 w-full font-bold sm:w-auto"
                 >
-                  <span aria-hidden="true" className="mtx-cyber-face" />
-                  <span aria-hidden="true" className="mtx-cyber-tag">
-                    01
-                  </span>
-                  <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
-                    <span>{VI_MESSAGES.home.heroScrollCta}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </span>
-                  <span aria-hidden="true" className="mtx-cyber-glitch">
-                    <span>{VI_MESSAGES.home.heroScrollCta}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </span>
-                </a>
-                <Link href="/cpu" data-testid={TEST_IDS.home.browseCpu} className="w-full sm:w-auto">
-                  <Button variant="outline" cyberTag="02" className="w-full sm:w-auto">
-                    <CpuIcon className="h-4 w-4" />
-                    <span className="truncate">{VI_MESSAGES.home.viewAllCpu}</span>
-                  </Button>
-                </Link>
-                <Link href="/gpu" data-testid={TEST_IDS.home.browseGpu} className="w-full sm:w-auto">
-                  <Button variant="outline" cyberTag="03" className="w-full sm:w-auto">
-                    <GpuCardIcon className="h-4 w-4" />
-                    <span className="truncate">{VI_MESSAGES.home.viewAllGpu}</span>
-                  </Button>
-                </Link>
+                  <span>{VI_MESSAGES.home.heroScrollCta}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </ButtonLink>
+                <ButtonLink
+                  href="/cpu"
+                  data-testid={TEST_IDS.home.browseCpu}
+                  variant="outline"
+                  cyberTag="02"
+                  className="w-full sm:w-auto"
+                >
+                  <CpuIcon className="h-4 w-4" />
+                  <span className="truncate">{VI_MESSAGES.home.viewAllCpu}</span>
+                </ButtonLink>
+                <ButtonLink
+                  href="/gpu"
+                  data-testid={TEST_IDS.home.browseGpu}
+                  variant="outline"
+                  cyberTag="03"
+                  className="w-full sm:w-auto"
+                >
+                  <GpuCardIcon className="h-4 w-4" />
+                  <span className="truncate">{VI_MESSAGES.home.viewAllGpu}</span>
+                </ButtonLink>
               </div>
             </div>
           </div>
@@ -310,12 +343,10 @@ export function HomeView({ state, actions }: HomeViewProps) {
                   </h2>
                   <p className="text-xs text-ink-muted sm:text-sm">{VI_MESSAGES.home.browseCpuDesc}</p>
                 </div>
-                <Link href="/cpu" data-testid={TEST_IDS.home.featuredCpuAll}>
-                  <Button variant="outline" size="sm">
-                    <span>{VI_MESSAGES.home.viewAllCpu}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </Button>
-                </Link>
+                <ButtonLink href="/cpu" data-testid={TEST_IDS.home.featuredCpuAll} variant="outline" size="sm">
+                  <span>{VI_MESSAGES.home.viewAllCpu}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </ButtonLink>
               </div>
 
               <FocusPullCarousel
@@ -344,12 +375,10 @@ export function HomeView({ state, actions }: HomeViewProps) {
                   </h2>
                   <p className="text-xs text-ink-muted sm:text-sm">{VI_MESSAGES.home.browseGpuDesc}</p>
                 </div>
-                <Link href="/gpu" data-testid={TEST_IDS.home.featuredGpuAll}>
-                  <Button variant="outline" size="sm">
-                    <span>{VI_MESSAGES.home.viewAllGpu}</span>
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </Button>
-                </Link>
+                <ButtonLink href="/gpu" data-testid={TEST_IDS.home.featuredGpuAll} variant="outline" size="sm">
+                  <span>{VI_MESSAGES.home.viewAllGpu}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </ButtonLink>
               </div>
 
               <FocusPullCarousel
@@ -377,81 +406,24 @@ export function HomeView({ state, actions }: HomeViewProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:gap-5">
-          <Card className="flex flex-col justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between border-b border-border pb-2">
-                <span className="font-mono text-xs font-bold text-accent-ink">TOOL // 01</span>
-                <Scale className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+          {DIAGNOSTIC_TOOLS.map(({ href, icon: Icon, title, description, label, testId }, index) => (
+            <Card key={href} className="flex flex-col justify-between gap-4">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between border-b border-border pb-2">
+                  <span className="font-mono text-xs font-bold text-accent-ink">TOOL // 0{index + 1}</span>
+                  <Icon className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                </div>
+                <h3 className="font-display font-bold text-ink">{title}</h3>
+                <p className="text-sm text-ink-muted">{description}</p>
               </div>
-              <h3 className="font-display font-bold text-ink">{VI_MESSAGES.tools.compare.title}</h3>
-              <p className="text-sm text-ink-muted">{VI_MESSAGES.home.compareShortcutDesc}</p>
-            </div>
-            <div>
-              <Link href="/compare" data-testid={TEST_IDS.home.toolCompare}>
-                <Button variant="outline" size="sm">
-                  <span>{VI_MESSAGES.nav.compare}</span>
+              <div>
+                <ButtonLink href={href} data-testid={testId} variant="outline" size="sm">
+                  <span>{label}</span>
                   <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
-              </Link>
-            </div>
-          </Card>
-
-          <Card className="flex flex-col justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between border-b border-border pb-2">
-                <span className="font-mono text-xs font-bold text-accent-ink">TOOL // 02</span>
-                <Gauge className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                </ButtonLink>
               </div>
-              <h3 className="font-display font-bold text-ink">{VI_MESSAGES.tools.psu.title}</h3>
-              <p className="text-sm text-ink-muted">{VI_MESSAGES.home.psuShortcutDesc}</p>
-            </div>
-            <div>
-              <Link href="/tools/psu" data-testid={TEST_IDS.home.toolPsu}>
-                <Button variant="outline" size="sm">
-                  <span>{VI_MESSAGES.nav.psu}</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
-              </Link>
-            </div>
-          </Card>
-
-          <Card className="flex flex-col justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between border-b border-border pb-2">
-                <span className="font-mono text-xs font-bold text-accent-ink">TOOL // 03</span>
-                <Layers className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-              </div>
-              <h3 className="font-display font-bold text-ink">{VI_MESSAGES.tools.combo.title}</h3>
-              <p className="text-sm text-ink-muted">{VI_MESSAGES.home.comboShortcutDesc}</p>
-            </div>
-            <div>
-              <Link href="/tools/combo" data-testid={TEST_IDS.home.toolCombo}>
-                <Button variant="outline" size="sm">
-                  <span>{VI_MESSAGES.nav.combo}</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
-              </Link>
-            </div>
-          </Card>
-
-          <Card className="flex flex-col justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between border-b border-border pb-2">
-                <span className="font-mono text-xs font-bold text-accent-ink">TOOL // 04</span>
-                <TrendingUp className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-              </div>
-              <h3 className="font-display font-bold text-ink">{VI_MESSAGES.tools.upgrade.title}</h3>
-              <p className="text-sm text-ink-muted">{VI_MESSAGES.home.upgradeShortcutDesc}</p>
-            </div>
-            <div>
-              <Link href="/tools/upgrade" data-testid={TEST_IDS.home.toolUpgrade}>
-                <Button variant="outline" size="sm">
-                  <span>{VI_MESSAGES.nav.upgrade}</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Button>
-              </Link>
-            </div>
-          </Card>
+            </Card>
+          ))}
         </div>
       </section>
       </div>

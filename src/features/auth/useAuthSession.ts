@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import { create } from 'zustand';
 import { showToast } from '@/components/ui/toast-store';
@@ -15,6 +15,15 @@ import type {
 } from '@/shared/types';
 
 export const AUTH_SESSION_QUERY_KEY = ['auth', 'session'] as const;
+
+async function invalidateAuthBoundQueries(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY }),
+    queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] }),
+    queryClient.invalidateQueries({ queryKey: ['profile'] }),
+    queryClient.invalidateQueries({ queryKey: ['products', 'comments'] }),
+  ]);
+}
 
 export type AuthModalTab = 'login' | 'register' | 'forgot' | 'facebook_email';
 
@@ -34,7 +43,6 @@ interface AuthUiState {
   openAuthModal: (options?: OpenAuthModalOptions) => void;
   closeAuthModal: () => void;
   setActiveTab: (tab: AuthModalTab) => void;
-  setFacebookPending: (pending: FacebookPendingProfile | null) => void;
 }
 
 export const useAuthUiStore = create<AuthUiState>((set) => ({
@@ -59,7 +67,6 @@ export const useAuthUiStore = create<AuthUiState>((set) => ({
       facebookPending: null,
     }),
   setActiveTab: (tab) => set({ activeTab: tab }),
-  setFacebookPending: (pending) => set({ facebookPending: pending }),
 }));
 
 export function buildOAuthStartUrl(provider: OAuthProvider, nextPath: string): string {
@@ -80,7 +87,6 @@ export function useAuthSession() {
   const openAuthModal = useAuthUiStore((s) => s.openAuthModal);
   const closeAuthModal = useAuthUiStore((s) => s.closeAuthModal);
   const setActiveTab = useAuthUiStore((s) => s.setActiveTab);
-  const setFacebookPending = useAuthUiStore((s) => s.setFacebookPending);
 
   const sessionQuery = useQuery({
     queryKey: AUTH_SESSION_QUERY_KEY,
@@ -94,11 +100,7 @@ export function useAuthSession() {
     explicitRedirect?: string | null,
   ) {
     const redirectTarget = explicitRedirect ?? useAuthUiStore.getState().postLoginRedirect;
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY }),
-      queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] }),
-      queryClient.invalidateQueries({ queryKey: ['profile'] }),
-    ]);
+    await invalidateAuthBoundQueries(queryClient);
     closeAuthModal();
     showToast(toastMessage, 'success');
 
@@ -194,11 +196,13 @@ export function useAuthSession() {
         method: 'POST',
       }),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] }),
-        queryClient.invalidateQueries({ queryKey: ['profile'] }),
-      ]);
+      await queryClient.cancelQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
+      queryClient.setQueryData<AuthSessionResponse>(AUTH_SESSION_QUERY_KEY, (session) =>
+        session && { ...session, user: null },
+      );
+      await queryClient.invalidateQueries({ queryKey: ['admin'], refetchType: 'none' });
+      queryClient.removeQueries({ queryKey: ['admin'] });
+      await invalidateAuthBoundQueries(queryClient);
       showToast(VI_MESSAGES.auth.logoutSuccessToast, 'info');
     },
   });
@@ -265,7 +269,6 @@ export function useAuthSession() {
         resetAllErrors();
         setActiveTab(tab);
       },
-      setFacebookPending,
       login: (payload: { username: string; password: string }) =>
         loginMutation.mutateAsync(payload),
       requestRegisterOtp: (payload: {

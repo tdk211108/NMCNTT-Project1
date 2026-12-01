@@ -2,7 +2,7 @@ export function isReloadNavigationType(type?: string | null): boolean {
   return type === 'reload';
 }
 
-export function readNavigationType(): string | undefined {
+function readNavigationType(): string | undefined {
   if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
     return undefined;
   }

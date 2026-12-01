@@ -1,17 +1,21 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { showToast } from '@/components/ui/toast-store';
 import { apiFetch } from '@/lib/api-client';
 import { VI_MESSAGES } from '@/shared/messages/vi';
-import type { AdminResetResponse } from '@/shared/types';
-import { AUTH_SESSION_QUERY_KEY } from '@/features/auth/useAuthSession';
-import { handleAdminApiError } from './admin-error';
+import type { AdminDashboardStatsResponse, AdminResetResponse } from '@/shared/types';
+import { adminApiFetch, handleAdminApiError } from './admin-error';
 
 export function useAdminDashboardController() {
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const statsQuery = useQuery({
+    queryKey: ['admin', 'dashboard'],
+    queryFn: () => adminApiFetch<AdminDashboardStatsResponse>(queryClient, '/api/admin/dashboard'),
+  });
 
   const resetMutation = useMutation({
     mutationFn: () =>
@@ -29,10 +33,7 @@ export function useAdminDashboardController() {
         showToast(warning, 'warning');
       }
     },
-    onError: (err) =>
-      handleAdminApiError(err, () =>
-        queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY }),
-      ),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   return {
@@ -40,6 +41,9 @@ export function useAdminDashboardController() {
       confirmOpen,
       isResetting: resetMutation.isPending,
       lastResetResult: resetMutation.data ?? null,
+      stats: statsQuery.data ?? null,
+      isLoadingStats: statsQuery.isLoading,
+      statsError: statsQuery.error?.message ?? null,
     },
     actions: {
       onOpenConfirm: () => setConfirmOpen(true),

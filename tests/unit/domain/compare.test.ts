@@ -25,7 +25,6 @@ const cpuHybrid: CompareCpuInput = {
   baseClockGhz: 3.9,
   boostClockGhz: 5.5,
   cacheText: 'L1 2048 KB, L2 36 MB, L3 30 MB',
-  l3CacheMb: 30,
   tdpW: 125,
   ramSupport: 'DDR5-6400',
 };
@@ -48,7 +47,6 @@ const cpuAmd: CompareCpuInput = {
   baseClockGhz: 4.7,
   boostClockGhz: 5.2,
   cacheText: 'L1 640 KB, L2 8 MB, L3 96 MB',
-  l3CacheMb: 96,
   tdpW: 120,
   ramSupport: 'DDR5-5600',
 };

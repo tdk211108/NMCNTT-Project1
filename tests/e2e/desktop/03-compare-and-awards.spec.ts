@@ -82,4 +82,46 @@ test.describe('Compare & Hardware Awards @smoke', { tag: '@smoke' }, () => {
     await page.locator('[data-testid^="ppp-award-add-cart-"]').first().click();
     await expect(page.getByTestId(TEST_IDS.header.cartCount)).toHaveText('1');
   });
+
+  test('prioritizes cart products newest-first with badge at top of Compare dropdowns', async ({ page }) => {
+    await gotoReady(page, `/products/${E2E_SEED_IDS.cpuCoreI514600k}`);
+    await page.getByTestId(TEST_IDS.detail.addToCart).click();
+    await expect(page.getByTestId(TEST_IDS.header.cartCount)).toHaveText('1');
+
+    await gotoReady(page, `/products/${E2E_SEED_IDS.cpuRyzen9800x3d}`);
+    await page.getByTestId(TEST_IDS.detail.addToCart).click();
+    await expect(page.getByTestId(TEST_IDS.header.cartCount)).toHaveText('2');
+
+    await gotoReady(page, '/compare');
+
+    await page.getByTestId(TEST_IDS.compare.slotSelect(0)).click();
+    await expect(page.getByTestId(TEST_IDS.compare.slotSearch(0))).toBeVisible();
+
+    const slot0Options = page.locator('[data-testid^="compare-slot-option-0-"]');
+    await expect(slot0Options.nth(0)).toHaveAttribute(
+      'data-testid',
+      TEST_IDS.compare.slotOption(0, E2E_SEED_IDS.cpuRyzen9800x3d),
+    );
+    await expect(slot0Options.nth(0)).toContainText('Trong giỏ');
+    await expect(slot0Options.nth(1)).toHaveAttribute(
+      'data-testid',
+      TEST_IDS.compare.slotOption(0, E2E_SEED_IDS.cpuCoreI514600k),
+    );
+    await expect(slot0Options.nth(1)).toContainText('Trong giỏ');
+
+    await slot0Options.nth(0).click();
+
+    await page.getByTestId(TEST_IDS.compare.slotSelect(1)).click();
+    await expect(page.getByTestId(TEST_IDS.compare.slotSearch(1))).toBeVisible();
+    await expect(
+      page.getByTestId(TEST_IDS.compare.slotOption(1, E2E_SEED_IDS.cpuRyzen9800x3d)),
+    ).toHaveCount(0);
+
+    const slot1Options = page.locator('[data-testid^="compare-slot-option-1-"]');
+    await expect(slot1Options.nth(0)).toHaveAttribute(
+      'data-testid',
+      TEST_IDS.compare.slotOption(1, E2E_SEED_IDS.cpuCoreI514600k),
+    );
+    await expect(slot1Options.nth(0)).toContainText('Trong giỏ');
+  });
 });

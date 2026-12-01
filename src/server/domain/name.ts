@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  CONTROL_CHAR_REGEX,
   FULL_NAME_MAX_LEN,
   FULL_NAME_MIN_LEN,
   NOTE_MAX_LEN,
@@ -10,8 +11,6 @@ import {
 import { normalizeWhitespaceNfc } from '@/shared/schemas/checkout';
 
 export { normalizeWhitespaceNfc };
-
-const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 
 /**
  * Normalizes an optional note string; blank notes collapse to `null`.
@@ -28,7 +27,7 @@ export function isValidFullName(normalized: string): boolean {
   return (
     normalized.length >= FULL_NAME_MIN_LEN &&
     normalized.length <= FULL_NAME_MAX_LEN &&
-    !CONTROL_CHAR_RE.test(normalized)
+    !CONTROL_CHAR_REGEX.test(normalized)
   );
 }
 
@@ -36,7 +35,7 @@ export function isValidStreetAddress(normalized: string): boolean {
   return (
     normalized.length >= STREET_MIN_LEN &&
     normalized.length <= STREET_MAX_LEN &&
-    !CONTROL_CHAR_RE.test(normalized)
+    !CONTROL_CHAR_REGEX.test(normalized)
   );
 }
 
@@ -44,7 +43,7 @@ export function isValidNote(normalized: string | null): boolean {
   if (normalized === null) {
     return true;
   }
-  return normalized.length <= NOTE_MAX_LEN && !CONTROL_CHAR_RE.test(normalized);
+  return normalized.length <= NOTE_MAX_LEN && !CONTROL_CHAR_REGEX.test(normalized);
 }
 
 export function formatAddressLine(

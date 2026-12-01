@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   recommendCombos,
-  selectRepresentativeGpus,
   type ComboCpuInput,
   type ComboGpuVariantInput,
 } from '@/server/domain/combo-advisor';
@@ -49,22 +48,6 @@ const CPU_HIGH: ComboCpuInput = {
   normalizedScore: 95,
 };
 
-const GPU_SERIES_A_LIMITED: ComboGpuVariantInput = {
-  id: 'gpu-a-limited',
-  seriesId: 'gs-a',
-  seriesName: 'Series A 8GB',
-  name: 'Series A Limited',
-  vendor: 'amd',
-  aibBrand: 'ASUS',
-  isLimitedEdition: true,
-  vramGb: 8,
-  tbpW: 150,
-  priceVnd: 8_000_000,
-  imageUrl: null,
-  passmarkRaw: 19000,
-  normalizedScore: 45,
-};
-
 const GPU_SERIES_A_STD: ComboGpuVariantInput = {
   id: 'gpu-a-std',
   seriesId: 'gs-a',
@@ -76,22 +59,6 @@ const GPU_SERIES_A_STD: ComboGpuVariantInput = {
   vramGb: 8,
   tbpW: 150,
   priceVnd: 8_000_000,
-  imageUrl: null,
-  passmarkRaw: 19000,
-  normalizedScore: 45,
-};
-
-const GPU_SERIES_A_EXPENSIVE: ComboGpuVariantInput = {
-  id: 'gpu-a-exp',
-  seriesId: 'gs-a',
-  seriesName: 'Series A 8GB',
-  name: 'Series A OC',
-  vendor: 'amd',
-  aibBrand: 'MSI',
-  isLimitedEdition: false,
-  vramGb: 8,
-  tbpW: 150,
-  priceVnd: 9_500_000,
   imageUrl: null,
   passmarkRaw: 19000,
   normalizedScore: 45,
@@ -146,17 +113,6 @@ const GPU_SERIES_D_NV_24GB: ComboGpuVariantInput = {
 };
 
 describe('domain/combo-advisor', () => {
-  it('picks cheapest non-limited variant per GPU series', () => {
-    const reps = selectRepresentativeGpus([
-      GPU_SERIES_A_LIMITED,
-      GPU_SERIES_A_EXPENSIVE,
-      GPU_SERIES_A_STD,
-      GPU_SERIES_B_AMD_16GB,
-    ]);
-    expect(reps).toHaveLength(2);
-    expect(reps.find((g) => g.seriesId === 'gs-a')?.id).toBe('gpu-a-std');
-  });
-
   it('handles empty catalog and below-minimum budget with cheapest reference pair', () => {
     const empty = recommendCombos({
       budgetVnd: 20_000_000,

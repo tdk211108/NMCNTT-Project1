@@ -3,6 +3,7 @@ import {
   expect,
   fillCheckoutForm,
   gotoReady,
+  loginAsAdmin,
   loginViaModal,
   test,
 } from '../fixtures';
@@ -93,11 +94,12 @@ test.describe('Checkout x 3 Methods, Order Board, Cancel & Lookup 429', () => {
     await page.getByTestId(TEST_IDS.orders.cancelButton).click();
     await page.getByTestId(TEST_IDS.orders.cancelConfirm).click();
     await expect(page.getByTestId(TEST_IDS.orders.cancelledMessage)).toBeVisible();
-    await expect(page.getByTestId(TEST_IDS.orders.demoAdvance)).toHaveCount(0);
+    await expect(page.getByTestId(TEST_IDS.orders.controlAdvance)).toHaveCount(0);
     await page.getByTestId(TEST_IDS.orders.placedCloseView).click();
     await expect(page).toHaveURL(new RegExp(`/orders/${orderId1}`));
 
-    // 2) VietQR Demo (bank_transfer) + Demo Advance through stages 0..4 + Delivered Email
+    // 2) VietQR (bank_transfer): verify user cannot advance stage, Admin advances stages 0..4,
+    // and verified delivered buyer can post/delete starred comments.
     await clearCapturedEmails();
     await addProductToCartFromCatalog(page, 'cpu', E2E_SEED_IDS.cpuRyzen7500f);
     await gotoReady(page, '/checkout');
@@ -113,30 +115,169 @@ test.describe('Checkout x 3 Methods, Order Board, Cancel & Lookup 429', () => {
     await page.getByTestId(TEST_IDS.checkout.paymentConfirm).click();
 
     await expect(page.getByTestId(TEST_IDS.orders.placedModal)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId(TEST_IDS.orders.controlAdvance)).toHaveCount(0);
     const orderId2 = (await page.getByTestId(TEST_IDS.orders.idDisplay).innerText()).trim();
     await page.getByTestId(TEST_IDS.orders.placedCloseView).click();
     await expect(page).toHaveURL(new RegExp(`/orders/${orderId2}`));
 
     await expect(page.getByTestId(TEST_IDS.orders.stage(0))).toHaveAttribute('data-active', 'true');
-    for (let nextStage = 1; nextStage <= 4; nextStage += 1) {
-      await page.getByTestId(TEST_IDS.orders.demoAdvance).click();
-      await expect(page.getByTestId(TEST_IDS.orders.stage(nextStage))).toHaveAttribute(
-        'data-active',
-        'true',
-      );
-      await expect(page.getByTestId(TEST_IDS.orders.stage(nextStage))).toHaveAttribute(
-        'data-reached',
-        'true',
-      );
-    }
-    await expect(page.getByTestId(TEST_IDS.orders.completedMessage)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.orders.controlAdvance)).toHaveCount(0);
 
-    await waitForCapturedEmail(
-      (item) =>
-        item.to.includes(buyerEmail) &&
-        item.subject.includes('giao thành công') &&
-        item.text.includes(orderId2),
-    );
+    const customerAdvanceRes = await page.request.post(`/api/orders/${orderId2}/advance`, {
+      data: { expectedStage: 0 },
+    });
+    expect(customerAdvanceRes.status()).toBe(401);
+
+    // Clicking product on OrderBoard navigates in the same tab to its detail page
+    await page.getByTestId(TEST_IDS.orders.itemLink(E2E_SEED_IDS.cpuRyzen7500f)).click();
+    await expect(page).toHaveURL(new RegExp(`/products/${E2E_SEED_IDS.cpuRyzen7500f}$`));
+    await expect(page.getByTestId(TEST_IDS.detail.commentsSection)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.detail.commentEligibilityNotice)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.detail.commentInput)).toHaveCount(0);
+
+    const adminContext = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      reducedMotion: 'reduce',
+    });
+    await adminContext.addInitScript((storageKey) => {
+      window.localStorage.setItem(storageKey, '1');
+    }, DEMO_NOTICE_STORAGE_KEY);
+    const adminPage = await adminContext.newPage();
+
+    try {
+      await gotoReady(adminPage, '/');
+      await loginAsAdmin(adminPage);
+      await expect(adminPage).toHaveURL(/\/admin$/);
+
+      await adminPage.getByTestId(TEST_IDS.admin.navOrders).click();
+      await expect(adminPage).toHaveURL(/\/admin\/orders$/);
+      await adminPage.getByTestId(TEST_IDS.admin.orderOpen(orderId2)).click();
+      await expect(adminPage).toHaveURL(new RegExp(`/orders/${orderId2}`));
+
+      const controlBtn = adminPage.getByTestId(TEST_IDS.orders.controlAdvance);
+      await expect(controlBtn).toBeVisible();
+      await expect(controlBtn).toContainText('[Control] Chuyển trạng thái tiếp theo');
+      await expect(controlBtn).not.toContainText('Demo');
+
+      for (let nextStage = 1; nextStage <= 4; nextStage += 1) {
+        await controlBtn.click();
+        await expect(adminPage.getByTestId(TEST_IDS.orders.stage(nextStage))).toHaveAttribute(
+          'data-active',
+          'true',
+        );
+        await expect(adminPage.getByTestId(TEST_IDS.orders.stage(nextStage))).toHaveAttribute(
+          'data-reached',
+          'true',
+        );
+      }
+      await expect(adminPage.getByTestId(TEST_IDS.orders.completedMessage)).toBeVisible();
+
+      await waitForCapturedEmail(
+        (item) =>
+          item.to.includes(buyerEmail) &&
+          item.subject.includes('giao thành công') &&
+          item.text.includes(orderId2),
+      );
+
+      // Verify Admin Dashboard monthly stats reflect the delivered order
+      await gotoReady(adminPage, '/admin');
+      await expect(adminPage.getByTestId(TEST_IDS.admin.statsSection)).toBeVisible();
+      await expect(adminPage.getByTestId(TEST_IDS.admin.statTotalOrders)).toContainText('1');
+      await expect(adminPage.getByTestId(TEST_IDS.admin.statProductsSold)).toContainText('1');
+      await expect(
+        adminPage.getByTestId(TEST_IDS.admin.topProductRow(E2E_SEED_IDS.cpuRyzen7500f)),
+      ).toBeVisible();
+
+      // Delivered buyer can post text comments (with avatar), reply, and delete own comments;
+      // Admin has full rights to comment, reply, and delete any comment.
+      await gotoReady(page, `/products/${E2E_SEED_IDS.cpuRyzen7500f}`);
+      await expect(page.getByTestId(TEST_IDS.detail.commentInput)).toBeVisible();
+
+      await page.getByTestId(TEST_IDS.detail.commentInput).fill('Hiệu năng ổn định, nhiệt độ mát.');
+      const [comment1Res] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/products/${E2E_SEED_IDS.cpuRyzen7500f}/comments`) &&
+            res.request().method() === 'POST',
+        ),
+        page.getByTestId(TEST_IDS.detail.commentSubmit).click(),
+      ]);
+      expect(comment1Res.status()).toBe(201);
+      const comment1 = (await comment1Res.json()) as { id: string };
+      await expect(page.getByTestId(TEST_IDS.detail.commentItem(comment1.id))).toBeVisible();
+      await expect(page.getByTestId(TEST_IDS.detail.commentAvatar(comment1.id))).toBeVisible();
+
+      // Admin visits product detail, sees full composer, replies to buyer's comment, and posts standalone comment
+      await gotoReady(adminPage, `/products/${E2E_SEED_IDS.cpuRyzen7500f}`);
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentInput)).toBeVisible();
+      await adminPage.getByTestId(TEST_IDS.detail.commentReplyTrigger(comment1.id)).click();
+      await adminPage
+        .getByTestId(TEST_IDS.detail.commentReplyInput(comment1.id))
+        .fill('Cảm ơn bạn đã ủng hộ CoreRaster.');
+      const [adminReplyRes] = await Promise.all([
+        adminPage.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/products/${E2E_SEED_IDS.cpuRyzen7500f}/comments`) &&
+            res.request().method() === 'POST',
+        ),
+        adminPage.getByTestId(TEST_IDS.detail.commentReplySubmit(comment1.id)).click(),
+      ]);
+      expect(adminReplyRes.status()).toBe(201);
+      const adminReply = (await adminReplyRes.json()) as { id: string };
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentRepliesList(comment1.id))).toBeVisible();
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentItem(adminReply.id))).toBeVisible();
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentAvatar(adminReply.id))).toBeVisible();
+
+      await adminPage
+        .getByTestId(TEST_IDS.detail.commentInput)
+        .fill('Thông báo bảo hành chính hãng 36 tháng.');
+      const [adminRootRes] = await Promise.all([
+        adminPage.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/products/${E2E_SEED_IDS.cpuRyzen7500f}/comments`) &&
+            res.request().method() === 'POST',
+        ),
+        adminPage.getByTestId(TEST_IDS.detail.commentSubmit).click(),
+      ]);
+      expect(adminRootRes.status()).toBe(201);
+      const adminRoot = (await adminRootRes.json()) as { id: string };
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentItem(adminRoot.id))).toBeVisible();
+
+      // Buyer sees Admin's reply & standalone comment, replies back, then deletes own root comment
+      await gotoReady(page, `/products/${E2E_SEED_IDS.cpuRyzen7500f}`);
+      await expect(page.getByTestId(TEST_IDS.detail.commentItem(adminReply.id))).toBeVisible();
+      await expect(page.getByTestId(TEST_IDS.detail.commentDelete(adminReply.id))).toHaveCount(0);
+
+      await page.getByTestId(TEST_IDS.detail.commentReplyTrigger(adminReply.id)).click();
+      await page
+        .getByTestId(TEST_IDS.detail.commentReplyInput(comment1.id))
+        .fill('Rất hài lòng với tốc độ giao hàng.');
+      const [buyerReplyRes] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/products/${E2E_SEED_IDS.cpuRyzen7500f}/comments`) &&
+            res.request().method() === 'POST',
+        ),
+        page.getByTestId(TEST_IDS.detail.commentReplySubmit(comment1.id)).click(),
+      ]);
+      expect(buyerReplyRes.status()).toBe(201);
+      const buyerReply = (await buyerReplyRes.json()) as { id: string };
+      await expect(page.getByTestId(TEST_IDS.detail.commentItem(buyerReply.id))).toBeVisible();
+
+      await page.getByTestId(TEST_IDS.detail.commentDelete(comment1.id)).click();
+      await page.getByTestId(TEST_IDS.detail.commentDeleteConfirm).click();
+      await expect(page.getByTestId(TEST_IDS.detail.commentItem(comment1.id))).toHaveCount(0);
+      await expect(page.getByTestId(TEST_IDS.detail.commentItem(buyerReply.id))).toHaveCount(0);
+
+      // Admin deletes Admin's standalone comment cleanly
+      await gotoReady(adminPage, `/products/${E2E_SEED_IDS.cpuRyzen7500f}`);
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentItem(adminRoot.id))).toBeVisible();
+      await adminPage.getByTestId(TEST_IDS.detail.commentDelete(adminRoot.id)).click();
+      await adminPage.getByTestId(TEST_IDS.detail.commentDeleteConfirm).click();
+      await expect(adminPage.getByTestId(TEST_IDS.detail.commentItem(adminRoot.id))).toHaveCount(0);
+    } finally {
+      await adminContext.close();
+    }
 
     // 3) Card Demo — Verify card number NEVER leaves browser
     await addProductToCartFromCatalog(page, 'cpu', E2E_SEED_IDS.cpuRyzen7500f);

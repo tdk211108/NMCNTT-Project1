@@ -2,6 +2,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ComboAdvisorView } from '@/features/combo/components/ComboAdvisorView';
+import {
+  buildCompareSelectGroups,
+  getCartProductIdsNewestFirst,
+} from '@/features/compare/compare-select-options';
 import { CompareTableView } from '@/features/compare/components/CompareTableView';
 import { PerfPerPriceView } from '@/features/perf-per-price/components/PerfPerPriceView';
 import { UpgradeAdvisorView } from '@/features/upgrade/components/UpgradeAdvisorView';
@@ -36,7 +40,7 @@ const SECOND_CARD: ProductCardDto = {
 };
 
 const EMPTY_PPP_SPECS = {
-  socket: null, coresTotal: null, threadsTotal: null, psuPowerW: null, tdpW: null, l3CacheMb: null, boostClockGhz: null,
+  socket: null, coresTotal: null, threadsTotal: null, psuPowerW: null, tdpW: null, l3CacheMb: null,
   seriesName: null, vramGb: null, tbpW: null, lengthMm: null, slotThickness: null,
 };
 
@@ -104,7 +108,7 @@ describe('Hardware tool views (Compare, Combo, PerfPerPrice, Upgrade)', () => {
       createElement(CompareTableView, {
         state: {
           slots: [SAMPLE_CARD.id, SECOND_CARD.id, null], selectedProducts: [SAMPLE_CARD, SECOND_CARD, null],
-          showThirdColumn: false, lockedCategory: 'cpu', cpus: [SAMPLE_CARD, SECOND_CARD], gpus: [],
+          showThirdColumn: false, lockedCategory: 'cpu', cartProductIds: [], cpus: [SAMPLE_CARD, SECOND_CARD], gpus: [],
           isLoadingCatalog: false, catalogErrorMessage: null, data: compareData, isLoadingCompare: false, compareErrorMessage: null,
         },
         actions: { onSelectSlot: vi.fn(), onClearSlot: vi.fn(), onAddColumn: vi.fn(), onClearAll: vi.fn(), onRetryCatalog: vi.fn(), onBuyNowProduct: vi.fn(), onAddToCartProduct: vi.fn() },
@@ -177,7 +181,7 @@ describe('Hardware tool views (Compare, Combo, PerfPerPrice, Upgrade)', () => {
       id: 'cpu-amd-ryzen-9-9950x3d', category: 'cpu', name: 'AMD Ryzen 9 9950X3D', vendor: 'amd',
       aibBrand: null, isLimitedEdition: false, priceVnd: 19_990_000, imageUrl: null,
       score: { raw: 70116, normalized: 100.0 }, perfPerPrice: 5.0, perfPerWatt: 412.4,
-      specs: { ...EMPTY_PPP_SPECS, socket: 'AM5', coresTotal: 16, threadsTotal: 32, psuPowerW: 170, tdpW: 170, l3CacheMb: 128, boostClockGhz: 5.7 },
+      specs: { ...EMPTY_PPP_SPECS, socket: 'AM5', coresTotal: 16, threadsTotal: 32, psuPowerW: 170, tdpW: 170, l3CacheMb: 128 },
       awards: [{ key: 'strongest', metricValue: 100, metricDisplay: '100,0 điểm' }, { key: 'largest_cache', metricValue: 128, metricDisplay: '128 MB L3' }],
       awardCount: 2,
     });
@@ -208,7 +212,7 @@ describe('Hardware tool views (Compare, Combo, PerfPerPrice, Upgrade)', () => {
       id: 'cpu-amd-ryzen-9-7900', category: 'cpu', name: 'AMD Ryzen 9 7900', vendor: 'amd',
       aibBrand: null, isLimitedEdition: false, priceVnd: 11_990_000, imageUrl: null,
       score: { raw: 48008, normalized: 66.6 }, perfPerPrice: 5.55, perfPerWatt: 545.5,
-      specs: { ...EMPTY_PPP_SPECS, socket: 'AM5', coresTotal: 12, threadsTotal: 24, psuPowerW: 88, tdpW: 65, l3CacheMb: 64, boostClockGhz: 5.4 },
+      specs: { ...EMPTY_PPP_SPECS, socket: 'AM5', coresTotal: 12, threadsTotal: 24, psuPowerW: 88, tdpW: 65, l3CacheMb: 64 },
       awards: [{ key: 'best_efficiency', metricValue: 545.5, metricDisplay: '545,5 PassMark/W' }],
       awardCount: 1,
     });
@@ -394,5 +398,118 @@ describe('Hardware tool views (Compare, Combo, PerfPerPrice, Upgrade)', () => {
     );
     expect(upgradeFallbackHtml).toContain(VI_MESSAGES.tools.disclaimers.passmark);
     expect(upgradeFallbackHtml).toContain(VI_MESSAGES.tools.disclaimers.upgrade);
+  });
+
+  it('orders cart products newest-first at the top of Compare dropdown groups', () => {
+    const cpu3: ProductCardDto = {
+      ...SAMPLE_CARD,
+      id: 'cpu-amd-ryzen-5-7500f',
+      name: 'AMD Ryzen 5 7500F',
+      vendor: 'amd',
+      priceVnd: 4_190_000,
+    };
+    const gpu1: ProductCardDto = {
+      ...SAMPLE_CARD,
+      id: 'gpu-asus-tuf-rtx-5090-32gb-oc',
+      category: 'gpu',
+      name: 'ASUS TUF RTX 5090 OC',
+      vendor: 'nvidia',
+      aibBrand: 'ASUS',
+      priceVnd: 69_990_000,
+    };
+    const gpu2: ProductCardDto = {
+      ...gpu1,
+      id: 'gpu-sapphire-rx-9070-xt',
+      name: 'Sapphire RX 9070 XT',
+      vendor: 'amd',
+      aibBrand: 'Sapphire',
+      priceVnd: 19_990_000,
+    };
+
+    // 1. Empty cart preserves catalog order and omits badge
+    const emptyGroups = buildCompareSelectGroups({
+      cpus: [SAMPLE_CARD, SECOND_CARD, cpu3],
+      gpus: [gpu1, gpu2],
+      lockedCategory: null,
+      currentId: '',
+      otherSelected: new Set(),
+      cartProductIds: [],
+    });
+    expect(emptyGroups.map((g) => g.id)).toEqual(['cpu', 'gpu']);
+    expect(emptyGroups[0].options.map((o) => o.value)).toEqual([
+      SAMPLE_CARD.id,
+      SECOND_CARD.id,
+      cpu3.id,
+    ]);
+    expect(emptyGroups[0].options.every((o) => o.badge === undefined)).toBe(true);
+
+    // 2. Cart ordering: newest addedAt first + tie-breaker by array index desc + stale ID ignored
+    const orderedIds = getCartProductIdsNewestFirst([
+      { productId: SAMPLE_CARD.id, addedAt: '2026-12-01T10:00:00.000Z' },
+      { productId: 'stale-removed-id', addedAt: '2026-12-01T10:01:00.000Z' },
+      { productId: cpu3.id, addedAt: '2026-12-01T10:02:00.000Z' },
+      { productId: SECOND_CARD.id, addedAt: '2026-12-01T10:02:00.000Z' },
+    ]);
+    expect(orderedIds).toEqual([SECOND_CARD.id, cpu3.id, 'stale-removed-id', SAMPLE_CARD.id]);
+
+    const groupedWithCart = buildCompareSelectGroups({
+      cpus: [SAMPLE_CARD, SECOND_CARD, cpu3],
+      gpus: [gpu1, gpu2],
+      lockedCategory: null,
+      currentId: '',
+      otherSelected: new Set([SECOND_CARD.id]),
+      cartProductIds: [cpu3.id, 'stale-removed-id', SECOND_CARD.id, SAMPLE_CARD.id],
+    });
+    // SECOND_CARD is excluded via otherSelected; cpu3 comes first, then SAMPLE_CARD (both with badge), no error from stale id
+    expect(groupedWithCart[0].options.map((o) => [o.value, o.badge])).toEqual([
+      [cpu3.id, VI_MESSAGES.tools.compare.inCartBadge],
+      [SAMPLE_CARD.id, VI_MESSAGES.tools.compare.inCartBadge],
+    ]);
+
+    // 3. Locked CPU hides GPU group even if a GPU is in cart, while keeping currentId selectable
+    const lockedCpuGroups = buildCompareSelectGroups({
+      cpus: [SAMPLE_CARD, SECOND_CARD, cpu3],
+      gpus: [gpu1, gpu2],
+      lockedCategory: 'cpu',
+      currentId: SECOND_CARD.id,
+      otherSelected: new Set([cpu3.id]),
+      cartProductIds: [gpu2.id, SECOND_CARD.id, SAMPLE_CARD.id],
+    });
+    expect(lockedCpuGroups.map((g) => g.id)).toEqual(['cpu']);
+    expect(lockedCpuGroups[0].options.map((o) => o.value)).toEqual([SECOND_CARD.id, SAMPLE_CARD.id]);
+
+    // 4. Only GPU in cart promotes GPU group above CPU group when unlocked
+    const gpuOnlyCartGroups = buildCompareSelectGroups({
+      cpus: [SAMPLE_CARD, SECOND_CARD],
+      gpus: [gpu1, gpu2],
+      lockedCategory: null,
+      currentId: '',
+      otherSelected: new Set(),
+      cartProductIds: [gpu2.id],
+    });
+    expect(gpuOnlyCartGroups.map((g) => g.id)).toEqual(['gpu', 'cpu']);
+    expect(gpuOnlyCartGroups[0].options.map((o) => [o.value, o.badge])).toEqual([
+      [gpu2.id, VI_MESSAGES.tools.compare.inCartBadge],
+      [gpu1.id, undefined],
+    ]);
+
+    // 5. Both CPU and GPU in cart keeps CPU group first
+    const bothCartGroups = buildCompareSelectGroups({
+      cpus: [SAMPLE_CARD, SECOND_CARD],
+      gpus: [gpu1, gpu2],
+      lockedCategory: null,
+      currentId: '',
+      otherSelected: new Set(),
+      cartProductIds: [gpu2.id, SECOND_CARD.id],
+    });
+    expect(bothCartGroups.map((g) => g.id)).toEqual(['cpu', 'gpu']);
+    expect(bothCartGroups[0].options[0]).toMatchObject({
+      value: SECOND_CARD.id,
+      badge: VI_MESSAGES.tools.compare.inCartBadge,
+    });
+    expect(bothCartGroups[1].options[0]).toMatchObject({
+      value: gpu2.id,
+      badge: VI_MESSAGES.tools.compare.inCartBadge,
+    });
   });
 });

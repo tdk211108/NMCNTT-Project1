@@ -16,7 +16,7 @@ import { normalizeAndValidateVnPhone } from '../domain/phone';
 import { maskPhone } from '../domain/masking';
 import { AppError } from '../http/errors';
 import { buildBankInstructions, derivePaymentReference } from '../payments/demo-bank';
-import { quoteCart } from './cart.service';
+import { quoteAvailableCart } from './cart.service';
 
 export interface ValidatedCheckoutCustomer extends NormalizedCustomer {
   provinceCode: string;
@@ -80,24 +80,18 @@ export function validateCheckoutCustomer(
   };
 }
 
-export async function validateCheckoutAndQuote(
+async function validateCheckoutAndQuote(
   request: CheckoutRequest,
   db: DbExecutor = getDb(),
 ): Promise<{
-  quote: Awaited<ReturnType<typeof quoteCart>>;
+  quote: Awaited<ReturnType<typeof quoteAvailableCart>>;
   customer: ValidatedCheckoutCustomer;
 }> {
   const customer = validateCheckoutCustomer(request);
-  const quote = await quoteCart(
+  const quote = await quoteAvailableCart(
     request.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
     db,
   );
-
-  if (quote.removed.length > 0) {
-    throw new AppError('PRODUCT_UNAVAILABLE', {
-      details: { items: quote.removed },
-    });
-  }
 
   return { quote, customer };
 }

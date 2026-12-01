@@ -14,13 +14,13 @@ function copyWithLegacyFallback(text: string): boolean {
   textarea.style.opacity = '0';
   document.body.appendChild(textarea);
   textarea.select();
-  let ok = false;
   try {
-    ok = document.execCommand('copy');
+    return document.execCommand('copy');
+  } catch {
+    return false;
   } finally {
     document.body.removeChild(textarea);
   }
-  return ok;
 }
 
 export interface AnimatedCopyButtonProps {
@@ -56,31 +56,27 @@ export function AnimatedCopyButton({
     };
   }, []);
 
+  function markCopied() {
+    setIsCopied(true);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      setIsCopied(false);
+      timerRef.current = null;
+    }, 2000);
+    onCopied?.();
+  }
+
   async function handleCopy() {
+    let copied = false;
     try {
-      let copied = false;
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(textToCopy);
         copied = true;
-      } else {
-        copied = copyWithLegacyFallback(textToCopy);
       }
-      if (!copied) return;
-      setIsCopied(true);
-      onCopied?.();
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-      timerRef.current = window.setTimeout(() => {
-        setIsCopied(false);
-        timerRef.current = null;
-      }, 2000);
     } catch {
-      if (copyWithLegacyFallback(textToCopy)) {
-        setIsCopied(true);
-        onCopied?.();
-      }
+      // Try the legacy clipboard command below.
     }
+    if (copied || copyWithLegacyFallback(textToCopy)) markCopied();
   }
 
   const paddingClasses = label

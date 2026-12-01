@@ -6,8 +6,7 @@ import { showToast } from '@/components/ui/toast-store';
 import { apiFetch } from '@/lib/api-client';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { AdminLegacyCpuItem, CpuVendor } from '@/shared/types';
-import { AUTH_SESSION_QUERY_KEY } from '@/features/auth/useAuthSession';
-import { handleAdminApiError } from './admin-error';
+import { adminApiFetch, handleAdminApiError, invalidateAdminCatalogCaches } from './admin-error';
 
 export interface LegacyCpuFormState {
   mode: 'create' | 'edit';
@@ -58,11 +57,8 @@ export function useAdminLegacyCpusController() {
 
   const listQuery = useQuery({
     queryKey: ['admin', 'legacy-cpus'],
-    queryFn: () => apiFetch<AdminLegacyCpuItem[]>('/api/admin/legacy-cpus'),
+    queryFn: () => adminApiFetch<AdminLegacyCpuItem[]>(queryClient, '/api/admin/legacy-cpus'),
   });
-
-  const invalidateSession = () =>
-    queryClient.invalidateQueries({ queryKey: AUTH_SESSION_QUERY_KEY });
 
   const saveMutation = useMutation({
     mutationFn: async (current: LegacyCpuFormState) => {
@@ -94,12 +90,10 @@ export function useAdminLegacyCpusController() {
     },
     onSuccess: async () => {
       setForm(null);
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'legacy-cpus'] });
-      await queryClient.invalidateQueries({ queryKey: ['psu'] });
-      await queryClient.invalidateQueries({ queryKey: ['upgrade'] });
+      await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.saveSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   const deleteMutation = useMutation({
@@ -108,12 +102,10 @@ export function useAdminLegacyCpusController() {
         method: 'DELETE',
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'legacy-cpus'] });
-      await queryClient.invalidateQueries({ queryKey: ['psu'] });
-      await queryClient.invalidateQueries({ queryKey: ['upgrade'] });
+      await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.deleteSuccessToast, 'success');
     },
-    onError: (err) => handleAdminApiError(err, invalidateSession),
+    onError: (err) => handleAdminApiError(err, queryClient),
   });
 
   return {
@@ -121,6 +113,7 @@ export function useAdminLegacyCpusController() {
       items: listQuery.data ?? [],
       form,
       isLoading: listQuery.isLoading,
+      errorMessage: listQuery.error?.message ?? null,
       isSaving: saveMutation.isPending,
       isDeleting: deleteMutation.isPending,
     },
@@ -134,7 +127,7 @@ export function useAdminLegacyCpusController() {
         if (!form || saveMutation.isPending) return;
         saveMutation.mutate(form);
       },
-      onDelete: (id: string) => deleteMutation.mutate(id),
+      onDelete: (id: string) => deleteMutation.mutateAsync(id),
     },
   };
 }

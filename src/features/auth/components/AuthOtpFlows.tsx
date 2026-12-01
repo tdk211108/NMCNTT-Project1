@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { showToast } from '@/components/ui/toast-store';
-import { getProfileInitials } from '@/lib/format';
+import { submitFormOnEnterExcludingButtons } from '@/lib/client-hooks';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { FacebookPendingProfile, OtpRequestResponse } from '@/shared/types';
@@ -25,7 +26,6 @@ interface ForgotPasswordFormProps {
   onSuccess: () => void;
   onBackToLogin: () => void;
   onResetErrors: () => void;
-  onFormKeyDown: (e: ReactKeyboardEvent<HTMLFormElement>, busy: boolean) => void;
 }
 
 export function ForgotPasswordForm({
@@ -36,7 +36,6 @@ export function ForgotPasswordForm({
   onSuccess,
   onBackToLogin,
   onResetErrors,
-  onFormKeyDown,
 }: ForgotPasswordFormProps) {
   const [step, setStep] = useState<'email' | 'reset'>('email');
   const [email, setEmail] = useState('');
@@ -55,7 +54,7 @@ export function ForgotPasswordForm({
   if (step === 'email') {
     return (
       <form
-        onKeyDown={(e) => onFormKeyDown(e, isSendingOtp)}
+        onKeyDown={(e) => submitFormOnEnterExcludingButtons(e, isSendingOtp)}
         onSubmit={async (e) => {
           e.preventDefault();
           try {
@@ -106,7 +105,7 @@ export function ForgotPasswordForm({
 
   return (
     <form
-      onKeyDown={(e) => onFormKeyDown(e, isResetting)}
+      onKeyDown={(e) => submitFormOnEnterExcludingButtons(e, isResetting)}
       onSubmit={async (e) => {
         e.preventDefault();
         if (newPassword !== confirmPassword) {
@@ -226,7 +225,6 @@ interface FacebookEmailVerifyFormProps {
   onVerifyOtp: (payload: { email: string; code: string }) => Promise<unknown>;
   onCancel: () => void | Promise<void>;
   onResetErrors: () => void;
-  onFormKeyDown: (e: ReactKeyboardEvent<HTMLFormElement>, busy: boolean) => void;
 }
 
 export function FacebookEmailVerifyForm({
@@ -237,11 +235,9 @@ export function FacebookEmailVerifyForm({
   onVerifyOtp,
   onCancel,
   onResetErrors,
-  onFormKeyDown,
 }: FacebookEmailVerifyFormProps) {
   const [step, setStep] = useState<'email' | 'otp'>('email');
   const [email, setEmail] = useState('');
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const otp = useOtpStepState();
 
   const displayName = pending?.displayName ?? 'Facebook';
@@ -255,18 +251,12 @@ export function FacebookEmailVerifyForm({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3 rounded-control border-2 border-border-strong bg-surface-subtle p-3">
-        {pending?.avatarUrl && !avatarFailed ? (
-          <img
-            src={pending.avatarUrl}
-            alt={displayName}
-            onError={() => setAvatarFailed(true)}
-            className="h-11 w-11 shrink-0 rounded-full border border-border-strong object-cover"
-          />
-        ) : (
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border-strong bg-primary font-display text-sm font-bold text-primary-fg">
-            {getProfileInitials(displayName)}
-          </div>
-        )}
+        <UserAvatar
+          src={pending?.avatarUrl}
+          name={displayName}
+          className="h-11 w-11 border bg-primary"
+          fallbackClassName="text-sm text-primary-fg"
+        />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">
             {VI_MESSAGES.auth.facebookGreeting(displayName)}
@@ -279,7 +269,7 @@ export function FacebookEmailVerifyForm({
 
       {step === 'email' ? (
         <form
-          onKeyDown={(e) => onFormKeyDown(e, isSendingOtp)}
+          onKeyDown={(e) => submitFormOnEnterExcludingButtons(e, isSendingOtp)}
           onSubmit={async (e) => {
             e.preventDefault();
             try {
@@ -323,7 +313,7 @@ export function FacebookEmailVerifyForm({
         </form>
       ) : (
         <form
-          onKeyDown={(e) => onFormKeyDown(e, isVerifying)}
+          onKeyDown={(e) => submitFormOnEnterExcludingButtons(e, isVerifying)}
           onSubmit={async (e) => {
             e.preventDefault();
             try {

@@ -1,10 +1,15 @@
 import 'server-only';
 
-import { desc } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lt } from 'drizzle-orm';
 import { ADMIN_ORDERS_MAX_ROWS } from '@/shared/constants';
-import type { AdminOrderListItem, OrderBoard } from '@/shared/types';
+import type {
+  AdminDashboardStatsResponse,
+  AdminOrderListItem,
+  OrderBoard,
+} from '@/shared/types';
 import { getDb, type DbClient } from '../db/client';
-import { orders } from '../db/schema';
+import { orderItems, orders, products } from '../db/schema';
+import { computeAdminMonthlyStats, getVietnamMonthWindow } from '../domain/admin-dashboard';
 import { AppError } from '../http/errors';
 import { loadOrderBoard, resolveOrderStatusMeta } from './order.service';
 
@@ -42,4 +47,50 @@ export async function getAdminOrderDetail(
     throw new AppError('ORDER_NOT_FOUND');
   }
   return board;
+}
+
+/**
+ * Fetches current-month order and delivered-item rows (UTC+7 window, excluding cancelled orders)
+ * and delegates aggregation to the pure `computeAdminMonthlyStats` domain function.
+ */
+export async function getAdminMonthlyDashboardStats(
+  db: DbClient = getDb(),
+  now: Date = new Date(),
+): Promise<AdminDashboardStatsResponse> {
+  const window = getVietnamMonthWindow(now);
+  const activeMonthCondition = and(
+    gte(orders.createdAt, window.startUtc),
+    lt(orders.createdAt, window.endUtc),
+    isNull(orders.cancelledAt),
+  );
+
+  const [orderRows, itemRows] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        totalVnd: orders.totalVnd,
+        totalQuantity: orders.totalQuantity,
+        statusStage: orders.statusStage,
+        cancelledAt: orders.cancelledAt,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(activeMonthCondition),
+    db
+      .select({
+        orderId: orderItems.orderId,
+        productId: orderItems.productId,
+        productName: orderItems.productName,
+        category: orderItems.category,
+        imageUrl: products.imageUrl,
+        quantity: orderItems.quantity,
+        lineTotalVnd: orderItems.lineTotalVnd,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orderItems.orderId, orders.id))
+      .leftJoin(products, eq(orderItems.productId, products.id))
+      .where(and(activeMonthCondition, eq(orders.statusStage, 4))),
+  ]);
+
+  return computeAdminMonthlyStats(orderRows, itemRows, now);
 }

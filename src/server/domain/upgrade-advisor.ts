@@ -130,7 +130,7 @@ function evaluateUplift(
   };
 }
 
-export function buildCpuUpgradeWarnings(
+function buildCpuUpgradeWarnings(
   current: UpgradeCurrentSummary,
   candidate: UpgradeCpuCandidateInput,
 ): { sameSocket: boolean; warnings: UpgradeWarning[] } {
@@ -170,7 +170,7 @@ export function buildCpuUpgradeWarnings(
   return { sameSocket, warnings };
 }
 
-export function buildGpuUpgradeWarnings(
+function buildGpuUpgradeWarnings(
   current: UpgradeCurrentSummary,
   candidateSeries: { tbpW: number; vramGb: number },
   rep: { lengthMm: number; slotThickness: number },
