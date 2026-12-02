@@ -83,6 +83,7 @@ export function validateCheckoutCustomer(
 async function validateCheckoutAndQuote(
   request: CheckoutRequest,
   db: DbExecutor = getDb(),
+  userId: string | null = null,
 ): Promise<{
   quote: Awaited<ReturnType<typeof quoteAvailableCart>>;
   customer: ValidatedCheckoutCustomer;
@@ -91,6 +92,7 @@ async function validateCheckoutAndQuote(
   const quote = await quoteAvailableCart(
     request.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
     db,
+    { voucherId: request.voucherId ?? null, userId },
   );
 
   return { quote, customer };
@@ -99,8 +101,9 @@ async function validateCheckoutAndQuote(
 export async function prepareCheckout(
   request: CheckoutRequest,
   db: DbExecutor = getDb(),
+  userId: string | null = null,
 ): Promise<PrepareResponse> {
-  const { quote, customer } = await validateCheckoutAndQuote(request, db);
+  const { quote, customer } = await validateCheckoutAndQuote(request, db, userId);
   const paymentReference = derivePaymentReference(request.idempotencyKey);
   const bankInstructions =
     request.paymentMethod === 'bank_transfer'

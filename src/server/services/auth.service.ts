@@ -23,11 +23,12 @@ import {
 import { hashPassword, isValidScryptHashFormat, verifyPassword } from '../auth/password';
 import { createAdminSessionUser } from '../auth/session';
 import { getDb, type DbClient } from '../db/client';
-import { oauthAccounts, orders, productComments, users } from '../db/schema';
+import { oauthAccounts, orders, productComments, users, userVouchers, wheelSpins } from '../db/schema';
 import { sendEmail, type EmailSender } from '../email/resend';
 import { buildOtpEmailTemplate } from '../email/templates';
 import { AppError, extractPgError } from '../http/errors';
 import { checkRateLimit, recordAuthFailure } from '../security/rate-limit';
+import { grantFirstLoginSpinsIfNeeded } from './voucher.service';
 
 const INVALID_CREDENTIALS_MESSAGE = 'Tên đăng nhập, email hoặc mật khẩu không đúng.';
 
@@ -139,6 +140,7 @@ export async function loginWithCredentials(
     throw new AppError('UNAUTHORIZED', { message: INVALID_CREDENTIALS_MESSAGE });
   }
 
+  await grantFirstLoginSpinsIfNeeded(userRow.id, db);
   return toCustomerSessionUser(userRow, 'password');
 }
 
@@ -244,6 +246,7 @@ export async function verifyRegistrationOtp(
           passwordHash: payload.passwordHash,
         })
         .returning();
+      await grantFirstLoginSpinsIfNeeded(inserted.id, tx);
       return inserted;
     });
 
@@ -297,6 +300,7 @@ export async function upsertOAuthUser(
         .where(eq(users.id, existingLink.user.id))
         .returning();
 
+      await grantFirstLoginSpinsIfNeeded(updated.id, tx);
       return toCustomerSessionUser(updated, profile.provider);
     }
 
@@ -346,6 +350,7 @@ export async function upsertOAuthUser(
       })
       .onConflictDoNothing();
 
+    await grantFirstLoginSpinsIfNeeded(targetUser.id, tx);
     return toCustomerSessionUser(targetUser, profile.provider);
   });
 }
@@ -377,6 +382,7 @@ export async function resolveFacebookOAuthLogin(
       .where(eq(users.id, existingLink.user.id))
       .returning();
 
+    await grantFirstLoginSpinsIfNeeded(updated.id, db);
     return {
       status: 'authenticated',
       user: toCustomerSessionUser(updated, 'facebook'),
@@ -457,6 +463,9 @@ export async function verifyFacebookEmailOtp(
       .limit(1);
 
     if (emailOwner) {
+      let mergedSpinCredits = emailOwner.spinCredits;
+      let mergedFirstLoginSpinsGrantedAt = emailOwner.firstLoginSpinsGrantedAt;
+
       if (legacyLink && legacyLink.user.id !== emailOwner.id) {
         await tx
           .update(orders)
@@ -469,6 +478,16 @@ export async function verifyFacebookEmailOtp(
           .where(eq(productComments.userId, legacyLink.user.id));
 
         await tx
+          .update(userVouchers)
+          .set({ userId: emailOwner.id })
+          .where(eq(userVouchers.userId, legacyLink.user.id));
+
+        await tx
+          .update(wheelSpins)
+          .set({ userId: emailOwner.id })
+          .where(eq(wheelSpins.userId, legacyLink.user.id));
+
+        await tx
           .update(oauthAccounts)
           .set({ userId: emailOwner.id, providerEmail: parsed.email })
           .where(
@@ -477,6 +496,10 @@ export async function verifyFacebookEmailOtp(
               eq(oauthAccounts.providerAccountId, pending.providerAccountId),
             ),
           );
+
+        mergedSpinCredits += legacyLink.user.spinCredits;
+        mergedFirstLoginSpinsGrantedAt =
+          mergedFirstLoginSpinsGrantedAt ?? legacyLink.user.firstLoginSpinsGrantedAt;
 
         await tx.delete(users).where(eq(users.id, legacyLink.user.id));
       } else {
@@ -499,6 +522,8 @@ export async function verifyFacebookEmailOtp(
         .set({
           avatarUrl: emailOwner.avatarUrl ?? pending.avatarUrl,
           emailVerifiedAt: emailOwner.emailVerifiedAt ?? now,
+          spinCredits: mergedSpinCredits,
+          firstLoginSpinsGrantedAt: mergedFirstLoginSpinsGrantedAt,
           updatedAt: now,
         })
         .where(eq(users.id, emailOwner.id))
@@ -553,6 +578,7 @@ export async function verifyFacebookEmailOtp(
     return created;
   });
 
+  await grantFirstLoginSpinsIfNeeded(targetUser.id, db);
   return toCustomerSessionUser(targetUser, 'facebook');
 }
 

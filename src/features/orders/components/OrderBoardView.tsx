@@ -363,6 +363,17 @@ export function OrderBoardPanel({
                   : formatVnd(board.shippingFeeVnd)}
               </span>
             </div>
+            {(board.discountVnd ?? 0) > 0 ? (
+              <div className="flex justify-between gap-2">
+                <span className="text-ink-muted">
+                  {VI_MESSAGES.cart.voucherDiscount}
+                  {board.appliedVoucher ? ` (${board.appliedVoucher.code})` : ''}
+                </span>
+                <span className="font-mono tabular-nums text-success">
+                  -{formatVnd(board.discountVnd)}
+                </span>
+              </div>
+            ) : null}
             <div className="flex justify-between text-base font-bold">
               <span className="text-ink">{VI_MESSAGES.cart.total}</span>
               <span className="font-mono tabular-nums text-accent-ink">{formatVnd(board.totalVnd)}</span>

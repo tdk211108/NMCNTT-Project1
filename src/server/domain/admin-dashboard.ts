@@ -6,6 +6,7 @@ import type {
   AdminDailyRevenuePoint,
   AdminDashboardStatsResponse,
   AdminOrderStatusRow,
+  AdminTopBuyerRow,
   AdminTopProductRow,
   Category,
   OrderStage,
@@ -13,10 +14,12 @@ import type {
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const TOP_PRODUCTS_LIMIT = 5;
+const TOP_BUYERS_LIMIT = 5;
 
 export interface VietnamMonthWindow {
   year: number;
   month: number;
+  currentMonth: number;
   daysInMonth: number;
   monthLabel: string;
   startUtc: Date;
@@ -25,6 +28,12 @@ export interface VietnamMonthWindow {
 
 export interface AdminDashboardOrderRow {
   id: string;
+  userId?: string | null;
+  customerName?: string;
+  phone?: string;
+  userDisplayName?: string | null;
+  userUsername?: string | null;
+  userAvatarUrl?: string | null;
   totalVnd: number;
   totalQuantity: number;
   statusStage: number;
@@ -46,10 +55,11 @@ export interface AdminDashboardOrderItemRow {
  * Computes the calendar month window in Vietnam time (UTC+7), used to reset
  * monthly admin overview statistics cleanly at 00:00 on the 1st of each month.
  */
-export function getVietnamMonthWindow(now: Date): VietnamMonthWindow {
+export function getVietnamMonthWindow(now: Date, monthOverride?: number): VietnamMonthWindow {
   const vnNow = new Date(now.getTime() + VN_OFFSET_MS);
   const year = vnNow.getUTCFullYear();
-  const month = vnNow.getUTCMonth() + 1;
+  const currentMonth = vnNow.getUTCMonth() + 1;
+  const month = monthOverride ?? currentMonth;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const startUtc = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0) - VN_OFFSET_MS);
   const endUtc = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0) - VN_OFFSET_MS);
@@ -58,6 +68,7 @@ export function getVietnamMonthWindow(now: Date): VietnamMonthWindow {
   return {
     year,
     month,
+    currentMonth,
     daysInMonth,
     monthLabel,
     startUtc,
@@ -81,8 +92,9 @@ export function computeAdminMonthlyStats(
   orderRows: readonly AdminDashboardOrderRow[],
   itemRows: readonly AdminDashboardOrderItemRow[],
   now: Date,
+  monthOverride?: number,
 ): AdminDashboardStatsResponse {
-  const window = getVietnamMonthWindow(now);
+  const window = getVietnamMonthWindow(now, monthOverride);
   const monthStr = String(window.month).padStart(2, '0');
 
   const dailyRevenue: AdminDailyRevenuePoint[] = Array.from(
@@ -111,6 +123,7 @@ export function computeAdminMonthlyStats(
   let pendingOrders = 0;
   let totalProductsSold = 0;
   const deliveredOrderIds = new Set<string>();
+  const buyerTotals = new Map<string, AdminTopBuyerRow>();
 
   for (const row of orderRows) {
     if (
@@ -136,6 +149,26 @@ export function computeAdminMonthlyStats(
       const dayBucket = dailyRevenue[getVietnamDayOfMonth(row.createdAt) - 1]!;
       dayBucket.revenueVnd += row.totalVnd;
       dayBucket.orderCount += 1;
+
+      const buyerKey = row.userId ? `user:${row.userId}` : `phone:${row.phone || row.id}`;
+      const displayName = row.userDisplayName ?? row.customerName ?? 'Khách hàng';
+      const existingBuyer = buyerTotals.get(buyerKey);
+      if (existingBuyer) {
+        existingBuyer.orderCount += 1;
+        existingBuyer.totalItems += row.totalQuantity;
+        existingBuyer.totalSpentVnd += row.totalVnd;
+      } else {
+        buyerTotals.set(buyerKey, {
+          buyerKey,
+          userId: row.userId ?? null,
+          displayName,
+          username: row.userUsername ?? null,
+          avatarUrl: row.userAvatarUrl ?? null,
+          orderCount: 1,
+          totalItems: row.totalQuantity,
+          totalSpentVnd: row.totalVnd,
+        });
+      }
     } else {
       pendingOrders += 1;
       pendingAmountVnd += row.totalVnd;
@@ -178,8 +211,24 @@ export function computeAdminMonthlyStats(
     })
     .slice(0, TOP_PRODUCTS_LIMIT);
 
+  const topBuyers = Array.from(buyerTotals.values())
+    .sort((a, b) => {
+      if (b.totalSpentVnd !== a.totalSpentVnd) {
+        return b.totalSpentVnd - a.totalSpentVnd;
+      }
+      if (b.orderCount !== a.orderCount) {
+        return b.orderCount - a.orderCount;
+      }
+      if (b.totalItems !== a.totalItems) {
+        return b.totalItems - a.totalItems;
+      }
+      return a.displayName.localeCompare(b.displayName);
+    })
+    .slice(0, TOP_BUYERS_LIMIT);
+
   return {
     month: window.month,
+    currentMonth: window.currentMonth,
     year: window.year,
     monthLabel: window.monthLabel,
     daysInMonth: window.daysInMonth,
@@ -193,5 +242,6 @@ export function computeAdminMonthlyStats(
     dailyRevenue,
     statusBreakdown,
     topProducts,
+    topBuyers,
   };
 }

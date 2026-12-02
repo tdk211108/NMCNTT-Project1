@@ -1,5 +1,6 @@
 import type { Category, OrderStage, PaymentMethod } from './common';
 import type { RemovedItem } from './catalog';
+import type { AppliedVoucherSummary } from './voucher';
 
 export interface CartItemInput {
   productId: string;
@@ -14,6 +15,7 @@ export interface CartLine {
   imageUrl: string | null;
   unitPriceVnd: number;
   quantity: number;
+  stockQuantity: number;
   lineTotalVnd: number;
   priceChange: { fromVnd: number; toVnd: number } | null;
 }
@@ -66,6 +68,8 @@ export interface CartQuote {
   subtotalVnd: number;
   shippingFeeVnd: 0 | 50000;
   freeShipping: boolean;
+  discountVnd: number;
+  appliedVoucher: AppliedVoucherSummary | null;
   totalVnd: number;
   advisories?: CartAdvisorySummary;
 }
@@ -84,6 +88,7 @@ export interface CheckoutRequest {
   items: { productId: string; quantity: number }[];
   customer: CustomerInput;
   paymentMethod: PaymentMethod;
+  voucherId?: string | null;
 }
 
 export interface NormalizedCustomer {
@@ -150,6 +155,8 @@ export interface OrderBoard {
   totalQuantity: number;
   subtotalVnd: number;
   shippingFeeVnd: number;
+  discountVnd: number;
+  appliedVoucher: AppliedVoucherSummary | null;
   totalVnd: number;
   createdAt: string;
 }

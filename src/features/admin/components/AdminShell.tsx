@@ -50,6 +50,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: '/admin/gpu-series', label: VI_MESSAGES.admin.navGpuSeries, testId: TEST_IDS.admin.navGpuSeries },
     { href: '/admin/legacy-cpus', label: VI_MESSAGES.admin.navLegacyCpus, testId: TEST_IDS.admin.navLegacyCpus },
     { href: '/admin/orders', label: VI_MESSAGES.admin.navOrders, testId: TEST_IDS.admin.navOrders },
+    { href: '/admin/vouchers', label: VI_MESSAGES.admin.navVouchers, testId: TEST_IDS.admin.navVouchers },
   ];
 
   return (

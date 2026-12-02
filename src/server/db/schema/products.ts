@@ -5,6 +5,7 @@ import {
   bigint,
   boolean,
   check,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -22,6 +23,7 @@ export const products = pgTable(
     category: categoryEnum('category').notNull(),
     name: text('name').notNull(),
     priceVnd: bigint('price_vnd', { mode: 'number' }).notNull(),
+    stockQuantity: integer('stock_quantity').notNull().default(100),
     imageUrl: text('image_url'),
     imageStoragePath: text('image_storage_path'),
     isSeed: boolean('is_seed').notNull().default(false),
@@ -37,6 +39,7 @@ export const products = pgTable(
     ),
     check('products_name_len_chk', sql`char_length(${t.name}) BETWEEN 2 AND 150`),
     check('products_price_positive_chk', sql`${t.priceVnd} > 0`),
+    check('products_stock_nonneg_chk', sql`${t.stockQuantity} >= 0`),
     uniqueIndex('products_active_name_uq').on(sql`lower(${t.name})`).where(isNull(t.deletedAt)),
   ],
 );

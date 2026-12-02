@@ -5,12 +5,13 @@ import { AlertDialog } from '@/components/ui/AlertDialog';
 import { Button } from '@/components/ui/Button';
 import { Badge, Card } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
+import { StarRatingDisplay, StarRatingInput } from '@/components/ui/StarRating';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { formatDateTimeVi } from '@/lib/format';
 import { COMMENT_MAX_LEN, COMMENT_MIN_LEN } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
-import type { ProductCommentItem } from '@/shared/types';
+import type { ProductCommentEligibility, ProductCommentItem } from '@/shared/types';
 import type { useProductCommentsController } from '../useProductCommentsController';
 
 export type ProductCommentsSectionProps = ReturnType<typeof useProductCommentsController>;
@@ -116,6 +117,15 @@ function CommentEntryContent({
         </div>
       </div>
 
+      {!item.isAdmin && item.rating !== null && item.rating !== undefined ? (
+        <div className="mt-2 flex items-center gap-2">
+          <StarRatingDisplay rating={item.rating} size="sm" />
+          <span className="font-mono text-xs font-semibold tabular-nums text-ink-muted">
+            {VI_MESSAGES.catalog.comments.ratingValueLabel(item.rating)}
+          </span>
+        </div>
+      ) : null}
+
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink">{item.content}</p>
     </>
   );
@@ -123,9 +133,11 @@ function CommentEntryContent({
 
 interface CommentComposerFormProps {
   content: string;
+  rating?: number;
   error: string | null;
   isSubmitting: boolean;
   onChange: (value: string) => void;
+  onChangeRating?: (value: number) => void;
   onSubmit: () => Promise<void>;
   reply?: {
     threadId: string;
@@ -136,9 +148,11 @@ interface CommentComposerFormProps {
 
 function CommentComposerForm({
   content,
+  rating = 5,
   error,
   isSubmitting,
   onChange,
+  onChangeRating,
   onSubmit,
   reply,
 }: CommentComposerFormProps) {
@@ -185,12 +199,22 @@ function CommentComposerForm({
         : 'flex flex-col gap-3 rounded-card border-2 border-border-strong bg-surface-subtle/60 p-3.5'}
     >
       {reply ? textarea : (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={inputId} className="text-sm font-medium text-ink">
-            {messages.contentLabel}
-          </label>
-          {textarea}
-        </div>
+        <>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-ink">{messages.ratingLabel}</span>
+            <StarRatingInput
+              value={rating}
+              onChange={(value) => onChangeRating?.(value)}
+              disabled={isSubmitting}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={inputId} className="text-sm font-medium text-ink">
+              {messages.contentLabel}
+            </label>
+            {textarea}
+          </div>
+        </>
       )}
 
       {error ? (
@@ -227,9 +251,18 @@ function CommentComposerForm({
   );
 }
 
-export function ProductCommentsSection({ state, actions }: ProductCommentsSectionProps) {
-  const canPost = state.eligibility === 'eligible';
+function resolveNoticeMessage(eligibility: Exclude<ProductCommentEligibility, 'eligible' | 'login_required'>): string {
+  switch (eligibility) {
+    case 'admin_reply_only':
+      return VI_MESSAGES.catalog.comments.adminReplyOnlyNotice;
+    case 'already_reviewed':
+      return VI_MESSAGES.catalog.comments.alreadyReviewedNotice;
+    case 'not_purchased':
+      return VI_MESSAGES.catalog.comments.notPurchasedNotice;
+  }
+}
 
+export function ProductCommentsSection({ state, actions }: ProductCommentsSectionProps) {
   return (
     <Card
       data-testid={TEST_IDS.detail.commentsSection}
@@ -242,7 +275,23 @@ export function ProductCommentsSection({ state, actions }: ProductCommentsSectio
             {VI_MESSAGES.catalog.comments.sectionTitle}
           </h2>
         </div>
-        <Badge>{VI_MESSAGES.catalog.comments.countLabel(state.total)}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {state.averageRating !== null && state.averageRating !== undefined ? (
+            <div
+              data-testid={TEST_IDS.detail.commentAverageRating}
+              className="inline-flex items-center gap-2 rounded-control border-2 border-border-strong bg-surface-elevated px-2.5 py-1"
+            >
+              <StarRatingDisplay rating={state.averageRating} size="sm" />
+              <span className="font-mono text-xs font-semibold tabular-nums text-ink">
+                {VI_MESSAGES.catalog.comments.averageLabel(
+                  state.averageRating.toFixed(1),
+                  state.ratingCount,
+                )}
+              </span>
+            </div>
+          ) : null}
+          <Badge>{VI_MESSAGES.catalog.comments.countLabel(state.total)}</Badge>
+        </div>
       </div>
 
       {state.isLoading ? (
@@ -251,12 +300,14 @@ export function ProductCommentsSection({ state, actions }: ProductCommentsSectio
         <EmptyState title={state.errorMessage} />
       ) : (
         <>
-          {canPost ? (
+          {state.eligibility === 'eligible' ? (
             <CommentComposerForm
               content={state.content}
+              rating={state.rating}
               error={state.formError}
               isSubmitting={state.isSubmitting}
               onChange={actions.onChangeContent}
+              onChangeRating={actions.onChangeRating}
               onSubmit={actions.onSubmit}
             />
           ) : state.eligibility === 'login_required' ? (
@@ -281,7 +332,7 @@ export function ProductCommentsSection({ state, actions }: ProductCommentsSectio
               data-testid={TEST_IDS.detail.commentEligibilityNotice}
               className="rounded-card border-2 border-border-strong bg-surface-subtle/60 p-3.5 text-sm text-ink-muted"
             >
-              {VI_MESSAGES.catalog.comments.notPurchasedNotice}
+              {resolveNoticeMessage(state.eligibility)}
             </div>
           )}
 
@@ -293,6 +344,7 @@ export function ProductCommentsSection({ state, actions }: ProductCommentsSectio
             <div className="flex flex-col gap-3">
               {state.items.map((thread) => {
                 const isReplyingHere = state.replyingTo?.threadId === thread.id;
+                const canReplyToThread = state.canReply && thread.parentId === null;
 
                 return (
                   <article
@@ -303,7 +355,7 @@ export function ProductCommentsSection({ state, actions }: ProductCommentsSectio
                     <CommentEntryContent
                       item={thread}
                       threadId={thread.id}
-                      canReply={canPost}
+                      canReply={canReplyToThread}
                       onStartReply={actions.onStartReply}
                       onRequestDelete={actions.onRequestDelete}
                     />
@@ -324,7 +376,7 @@ export function ProductCommentsSection({ state, actions }: ProductCommentsSectio
                                 <CommentEntryContent
                                   item={reply}
                                   threadId={thread.id}
-                                  canReply={canPost}
+                                  canReply={false}
                                   onStartReply={actions.onStartReply}
                                   onRequestDelete={actions.onRequestDelete}
                                 />

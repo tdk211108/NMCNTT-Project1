@@ -180,6 +180,7 @@ describe('client cart store', () => {
           imageUrl: null,
           unitPriceVnd: 2_000_000,
           quantity: 100,
+          stockQuantity: 100,
           lineTotalVnd: 200_000_000,
           priceChange: { fromVnd: 1_000_000, toVnd: 2_000_000 },
         },
@@ -189,6 +190,8 @@ describe('client cart store', () => {
       subtotalVnd: 200_000_000,
       shippingFeeVnd: 0,
       freeShipping: true,
+      discountVnd: 0,
+      appliedVoucher: null,
       totalVnd: 200_000_000,
     });
 
@@ -405,6 +408,8 @@ describe('client cart store', () => {
           items: [],
           subtotalVnd: 1000000,
           shippingFeeVnd: 0,
+          discountVnd: 0,
+          appliedVoucher: null,
           totalQuantity: 1,
           totalVnd: 1000000,
           paymentMethod: 'cod',

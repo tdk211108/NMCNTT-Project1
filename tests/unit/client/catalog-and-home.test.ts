@@ -27,6 +27,10 @@ const SAMPLE_CARD: ProductCardDto = {
   aibBrand: null,
   isLimitedEdition: false,
   priceVnd: 13_490_000,
+  stockQuantity: 100,
+  stockStatus: 'in_stock',
+  ratingAvg: null,
+  ratingCount: 0,
   imageUrl: '/icons/placeholder-product.svg',
   score: { raw: 40000, normalized: 95.2 },
   summary: [{ key: 'cores', label: 'Nhân / Luồng', value: '8 / 16' }],
@@ -153,6 +157,28 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
     expect(cardHtml).not.toContain('/ 100');
     expect(cardHtml).toContain(`href="/products/${SAMPLE_CARD.id}"`);
     expect(cardHtml).not.toContain('image-lightbox-trigger');
+    expect(cardHtml).not.toContain(`product-card-rating-${SAMPLE_CARD.id}`);
+
+    const ratedCardHtml = renderToStaticMarkup(
+      createElement(ProductCard, {
+        product: { ...SAMPLE_CARD, ratingAvg: 4.5, ratingCount: 2 },
+        onBuyNow: vi.fn(),
+        onAddToCart: vi.fn(),
+        onCompare: vi.fn(),
+      }),
+    );
+    expect(ratedCardHtml).toContain(`data-testid="product-card-rating-${SAMPLE_CARD.id}"`);
+    expect(ratedCardHtml).toContain('4.5');
+
+    const outOfStockCardHtml = renderToStaticMarkup(
+      createElement(ProductCard, {
+        product: { ...SAMPLE_CARD, stockQuantity: 0, stockStatus: 'out_of_stock' },
+        onBuyNow: vi.fn(),
+        onAddToCart: vi.fn(),
+        onCompare: vi.fn(),
+      }),
+    );
+    expect(outOfStockCardHtml).toContain(`data-testid="product-card-out-of-stock-${SAMPLE_CARD.id}"`);
 
     const catalogCardHtml = renderToStaticMarkup(
       createElement(ProductCard, {
@@ -225,6 +251,7 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
                 authorName: 'Nguyễn Minh An',
                 authorAvatarUrl: 'https://example.com/avatar.png',
                 isAdmin: false,
+                rating: 4.5,
                 content: 'Chạy mát và ổn định.',
                 createdAt: '2026-11-30T10:00:00Z',
                 canDelete: true,
@@ -236,6 +263,7 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
                     authorName: 'Quản trị viên',
                     authorAvatarUrl: null,
                     isAdmin: true,
+                    rating: null,
                     content: 'Cảm ơn bạn đã ủng hộ CoreRaster.',
                     createdAt: '2026-11-30T10:05:00Z',
                     canDelete: false,
@@ -244,9 +272,13 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
               },
             ],
             total: 2,
+            averageRating: 4.5,
+            ratingCount: 1,
             eligibility: 'eligible',
+            canReply: true,
             isLoading: false,
             errorMessage: null,
+            rating: 5,
             content: '',
             formError: null,
             isSubmitting: false,
@@ -259,6 +291,7 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
           },
           actions: {
             onChangeContent: vi.fn(),
+            onChangeRating: vi.fn(),
             onSubmit: vi.fn(),
             onStartReply: vi.fn(),
             onCancelReply: vi.fn(),
@@ -280,8 +313,8 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
       `href="/tools/upgrade?category=cpu&amp;current=${encodeURIComponent(`store:${SAMPLE_CARD.id}`)}"`,
     );
     expect(detailHtml).toContain('data-testid="detail-comments-section"');
-    expect(detailHtml).not.toContain('detail-comment-rating');
-    expect(detailHtml).not.toContain('trên 5 sao');
+    expect(detailHtml).toContain('data-testid="detail-comment-rating-4_5"');
+    expect(detailHtml).toContain('data-testid="detail-comment-average-rating"');
     expect(detailHtml).toContain('data-testid="detail-comment-input"');
     expect(detailHtml).toContain('data-testid="detail-comment-item-c-1"');
     expect(detailHtml).toContain('data-testid="detail-comment-avatar-c-1"');
@@ -302,9 +335,13 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
         state: {
           items: [],
           total: 0,
+          averageRating: null,
+          ratingCount: 0,
           eligibility: 'login_required',
+          canReply: false,
           isLoading: false,
           errorMessage: null,
+          rating: 5,
           content: '',
           formError: null,
           isSubmitting: false,
@@ -317,6 +354,7 @@ describe('Catalog, Search, ProductCard, ProductDetail, and Home views', () => {
         },
         actions: {
           onChangeContent: vi.fn(),
+          onChangeRating: vi.fn(),
           onSubmit: vi.fn(),
           onStartReply: vi.fn(),
           onCancelReply: vi.fn(),

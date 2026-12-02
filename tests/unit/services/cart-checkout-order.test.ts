@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { DbClient } from '@/server/db/client';
-import { products, users } from '@/server/db/schema';
+import { products, users, userVouchers } from '@/server/db/schema';
 import { hashClientIp } from '@/server/security/client-ip';
 import { listAdminOrders } from '@/server/services/admin-order.service';
+import { updateAdminProduct } from '@/server/services/admin-products.service';
 import { quoteCart } from '@/server/services/cart.service';
+import { getProductDetail } from '@/server/services/catalog.service';
 import { prepareCheckout } from '@/server/services/checkout.service';
 import {
   advanceOrderStage,
@@ -14,6 +16,12 @@ import {
   listOrdersForUser,
   lookupOrder,
 } from '@/server/services/order.service';
+import { createAdminGiftVoucher } from '@/server/services/voucher.service';
+import {
+  DEFAULT_PRODUCT_STOCK,
+  HATSUNE_MIKU_GPU_PRODUCT_ID,
+  LIMITED_EDITION_GPU_STOCK,
+} from '@/shared/constants';
 import { setupTestDbLifecycle } from '../../helpers/test-db';
 
 let db: DbClient;
@@ -21,6 +29,9 @@ let db: DbClient;
 setupTestDbLifecycle({
   onBeforeAll: (client) => {
     db = client;
+  },
+  onBeforeEach: async (client) => {
+    await client.delete(users);
   },
 });
 
@@ -366,5 +377,190 @@ describe('services/cart, checkout, order & rate-limit (Postgres 16)', () => {
       code: 'ORDER_CANCEL_NOT_ALLOWED',
       status: 409,
     });
+  });
+
+  it('seeds default stock (100 normal, 10 limited edition GPU), decrements atomically on order, and rejects OUT_OF_STOCK', async () => {
+    const normalCpu = await getProductDetail('cpu-amd-ryzen-7-9800x3d', db);
+    expect(normalCpu.stockQuantity).toBe(DEFAULT_PRODUCT_STOCK);
+    expect(normalCpu.stockStatus).toBe('in_stock');
+
+    const limitedGpu = await getProductDetail(HATSUNE_MIKU_GPU_PRODUCT_ID, db);
+    expect(limitedGpu.isLimitedEdition).toBe(true);
+    expect(limitedGpu.stockQuantity).toBe(LIMITED_EDITION_GPU_STOCK);
+    expect(limitedGpu.stockStatus).toBe('in_stock');
+
+    const buyOneKey = randomUUID();
+    await createOrder(
+      {
+        idempotencyKey: buyOneKey,
+        items: [{ productId: HATSUNE_MIKU_GPU_PRODUCT_ID, quantity: 1 }],
+        customer: VALID_CUSTOMER,
+        paymentMethod: 'cod',
+      },
+      buyOneKey,
+      db,
+    );
+
+    const [afterOne] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, HATSUNE_MIKU_GPU_PRODUCT_ID));
+    expect(afterOne.stockQuantity).toBe(LIMITED_EDITION_GPU_STOCK - 1);
+
+    const exceedKey = randomUUID();
+    await expect(
+      prepareCheckout(
+        {
+          idempotencyKey: exceedKey,
+          items: [{ productId: HATSUNE_MIKU_GPU_PRODUCT_ID, quantity: LIMITED_EDITION_GPU_STOCK }],
+          customer: VALID_CUSTOMER,
+          paymentMethod: 'cod',
+        },
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'OUT_OF_STOCK', status: 409 });
+
+    await expect(
+      createOrder(
+        {
+          idempotencyKey: exceedKey,
+          items: [{ productId: HATSUNE_MIKU_GPU_PRODUCT_ID, quantity: LIMITED_EDITION_GPU_STOCK }],
+          customer: VALID_CUSTOMER,
+          paymentMethod: 'cod',
+        },
+        exceedKey,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'OUT_OF_STOCK', status: 409 });
+
+    const [afterRejected] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, HATSUNE_MIKU_GPU_PRODUCT_ID));
+    expect(afterRejected.stockQuantity).toBe(LIMITED_EDITION_GPU_STOCK - 1);
+
+    // Exhaust remaining stock to 0 and verify subsequent order fails with OUT_OF_STOCK
+    const drainKey = randomUUID();
+    await createOrder(
+      {
+        idempotencyKey: drainKey,
+        items: [{ productId: HATSUNE_MIKU_GPU_PRODUCT_ID, quantity: LIMITED_EDITION_GPU_STOCK - 1 }],
+        customer: VALID_CUSTOMER,
+        paymentMethod: 'cod',
+      },
+      drainKey,
+      db,
+    );
+
+    const drainedDetail = await getProductDetail(HATSUNE_MIKU_GPU_PRODUCT_ID, db);
+    expect(drainedDetail.stockQuantity).toBe(0);
+    expect(drainedDetail.stockStatus).toBe('out_of_stock');
+
+    const zeroStockKey = randomUUID();
+    await expect(
+      createOrder(
+        {
+          idempotencyKey: zeroStockKey,
+          items: [{ productId: HATSUNE_MIKU_GPU_PRODUCT_ID, quantity: 1 }],
+          customer: VALID_CUSTOMER,
+          paymentMethod: 'cod',
+        },
+        zeroStockKey,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'OUT_OF_STOCK', status: 409 });
+  });
+
+  it('restores stock on stage-0 cancelOrder without restoring applied voucher', async () => {
+    const [userRow] = await db
+      .insert(users)
+      .values({
+        username: 'stock.voucher.tester',
+        passwordHash: 'scrypt:16384:8:1:c2FsdA:aGFzaA',
+        displayName: 'Stock Voucher Tester',
+      })
+      .returning();
+
+    const gift = await createAdminGiftVoucher(
+      { userId: userRow.id, discountPercent: 10 },
+      db,
+    );
+
+    const key = randomUUID();
+    const placed = await createOrder(
+      {
+        idempotencyKey: key,
+        items: [{ productId: 'cpu-amd-ryzen-7-9800x3d', quantity: 2 }],
+        customer: VALID_CUSTOMER,
+        paymentMethod: 'cod',
+        voucherId: gift.id,
+      },
+      key,
+      db,
+      undefined,
+      userRow.id,
+    );
+    expect(placed.order.discountVnd).toBeGreaterThan(0);
+
+    const [afterPlaceStock] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, 'cpu-amd-ryzen-7-9800x3d'));
+    expect(afterPlaceStock.stockQuantity).toBe(DEFAULT_PRODUCT_STOCK - 2);
+
+    const cancelled = await cancelOrder(placed.order.orderId, db);
+    expect(cancelled.isCancelled).toBe(true);
+
+    const [afterCancelStock] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, 'cpu-amd-ryzen-7-9800x3d'));
+    expect(afterCancelStock.stockQuantity).toBe(DEFAULT_PRODUCT_STOCK);
+
+    const [voucherAfterCancel] = await db
+      .select({ usedAt: userVouchers.usedAt, usedOrderId: userVouchers.usedOrderId })
+      .from(userVouchers)
+      .where(eq(userVouchers.id, gift.id));
+    expect(voucherAfterCancel.usedAt).not.toBeNull();
+    expect(voucherAfterCancel.usedOrderId).toBe(placed.order.orderId);
+
+    await expect(
+      quoteCart(
+        [{ productId: 'cpu-amd-ryzen-7-9800x3d', quantity: 1 }],
+        db,
+        { voucherId: gift.id, userId: userRow.id },
+      ),
+    ).rejects.toMatchObject({ code: 'VOUCHER_UNAVAILABLE', status: 409 });
+  });
+
+  it('adjusts product stock via updateAdminProduct stockDelta (clamped at 0) and reflects out_of_stock in getProductDetail', async () => {
+    const decremented = await updateAdminProduct(
+      HATSUNE_MIKU_GPU_PRODUCT_ID,
+      { stockDelta: -4 },
+      db,
+    );
+    expect(decremented.stockQuantity).toBe(LIMITED_EDITION_GPU_STOCK - 4);
+
+    const clamped = await updateAdminProduct(
+      HATSUNE_MIKU_GPU_PRODUCT_ID,
+      { stockDelta: -100 },
+      db,
+    );
+    expect(clamped.stockQuantity).toBe(0);
+
+    const outOfStockDetail = await getProductDetail(HATSUNE_MIKU_GPU_PRODUCT_ID, db);
+    expect(outOfStockDetail.stockQuantity).toBe(0);
+    expect(outOfStockDetail.stockStatus).toBe('out_of_stock');
+
+    const restocked = await updateAdminProduct(
+      HATSUNE_MIKU_GPU_PRODUCT_ID,
+      { stockDelta: 5 },
+      db,
+    );
+    expect(restocked.stockQuantity).toBe(5);
+
+    const inStockDetail = await getProductDetail(HATSUNE_MIKU_GPU_PRODUCT_ID, db);
+    expect(inStockDetail.stockQuantity).toBe(5);
+    expect(inStockDetail.stockStatus).toBe('in_stock');
   });
 });

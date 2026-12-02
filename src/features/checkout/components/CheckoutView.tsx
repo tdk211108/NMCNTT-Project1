@@ -11,6 +11,7 @@ import { ProductImage } from '@/components/ui/ProductImage';
 import { SearchableSelect, type SearchableSelectGroup } from '@/components/ui/SearchableSelect';
 import { formatVnd } from '@/lib/format';
 import { OrderStatusModal } from '@/features/orders/components/OrderStatusModal';
+import { HATSUNE_MIKU_GPU_PRODUCT_ID } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { paymentMethodSchema } from '@/shared/schemas';
 import { TEST_IDS } from '@/shared/testids';
@@ -235,6 +236,72 @@ export function CheckoutView({ state, actions }: CheckoutViewProps) {
                   <span>{VI_MESSAGES.checkout.paymentMethods[method]}</span>
                 </label>
               ))}
+            </fieldset>
+          </Card>
+
+          <Card data-testid={TEST_IDS.checkout.voucherSelect}>
+            <fieldset className="flex flex-col gap-2.5">
+              <legend className="mb-2 text-sm font-semibold text-ink">
+                {VI_MESSAGES.checkout.voucherSectionTitle}
+              </legend>
+              <label className="flex cursor-pointer items-center gap-3 rounded-control border-2 border-border-strong bg-surface-subtle px-3 py-2.5 text-sm font-medium text-ink">
+                <input
+                  type="radio"
+                  name="checkout-voucher"
+                  checked={state.selectedVoucherId === null}
+                  data-testid={TEST_IDS.checkout.voucherOption('none')}
+                  onChange={() => actions.onSelectVoucher(null)}
+                  className="h-4 w-4 shrink-0"
+                />
+                <span>{VI_MESSAGES.checkout.voucherNoneOption}</span>
+              </label>
+
+              {state.vouchers.length === 0 && !state.isLoadingVouchers ? (
+                <p className="text-xs text-ink-muted">{VI_MESSAGES.checkout.voucherEmptyNotice}</p>
+              ) : null}
+
+              {state.vouchers.map((voucher) => {
+                const targetProductId = voucher.targetProductId ?? HATSUNE_MIKU_GPU_PRODUCT_ID;
+                const isDisabled =
+                  voucher.kind === 'free_product' &&
+                  !state.cartProductIds.includes(targetProductId);
+
+                return (
+                  <label
+                    key={voucher.id}
+                    className={`flex items-start gap-3 rounded-control border-2 px-3 py-2.5 text-sm ${
+                      isDisabled
+                        ? 'cursor-not-allowed border-border bg-surface-subtle/50 opacity-60'
+                        : 'cursor-pointer border-border-strong bg-surface-subtle'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="checkout-voucher"
+                      disabled={isDisabled}
+                      checked={state.selectedVoucherId === voucher.id}
+                      data-testid={TEST_IDS.checkout.voucherOption(voucher.id)}
+                      onChange={() => actions.onSelectVoucher(voucher.id)}
+                      className="mt-1 h-4 w-4 shrink-0"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-accent-ink">
+                          {voucher.code}
+                        </span>
+                        <span className="wrap-anywhere font-medium text-ink">{voucher.title}</span>
+                      </div>
+                      {isDisabled ? (
+                        <span className="text-xs text-danger">
+                          {VI_MESSAGES.checkout.voucherNotApplicableReason}
+                        </span>
+                      ) : voucher.note ? (
+                        <span className="wrap-anywhere text-xs text-ink-muted">{voucher.note}</span>
+                      ) : null}
+                    </div>
+                  </label>
+                );
+              })}
             </fieldset>
           </Card>
 

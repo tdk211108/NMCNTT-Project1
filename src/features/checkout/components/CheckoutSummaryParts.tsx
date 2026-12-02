@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/ui/Feedback';
 import { formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
-import type { CartQuote } from '@/shared/types';
+import type { AppliedVoucherSummary, CartQuote } from '@/shared/types';
 
 export function CheckoutAuthGate({ onRequestLogin }: { onRequestLogin: () => void }) {
   return (
@@ -39,7 +39,10 @@ const amountTestIds = {
 
 interface OrderTotalsRowsProps {
   variant: keyof typeof amountTestIds;
-  totals: Pick<CartQuote, 'subtotalVnd' | 'shippingFeeVnd' | 'freeShipping' | 'totalVnd'>;
+  totals: Pick<CartQuote, 'subtotalVnd' | 'shippingFeeVnd' | 'freeShipping' | 'totalVnd'> & {
+    discountVnd?: number;
+    appliedVoucher?: AppliedVoucherSummary | null;
+  };
   beforeTotal?: ReactNode;
 }
 
@@ -51,6 +54,7 @@ export function OrderTotalsRows({ variant, totals, beforeTotal }: OrderTotalsRow
     : `flex justify-between${rowText}`;
   const shippingClass = `flex items-center justify-between${rowText || ' gap-2'}`;
   const subtotalWeight = variant === 'cart' ? 'font-semibold' : 'font-medium';
+  const discountVnd = totals.discountVnd ?? 0;
 
   return (
     <>
@@ -70,6 +74,20 @@ export function OrderTotalsRows({ variant, totals, beforeTotal }: OrderTotalsRow
           )}
         </span>
       </div>
+      {discountVnd > 0 ? (
+        <div
+          data-testid={TEST_IDS.checkout.voucherDiscountRow}
+          className={`flex items-center justify-between gap-2${rowText}`}
+        >
+          <span className="text-ink-muted">
+            {VI_MESSAGES.cart.voucherDiscount}
+            {totals.appliedVoucher ? ` (${totals.appliedVoucher.code})` : ''}
+          </span>
+          <span className="font-mono font-medium tabular-nums text-success">
+            -{formatVnd(discountVnd)}
+          </span>
+        </div>
+      ) : null}
       {beforeTotal}
       {variant !== 'checkout-mobile' ? (
         <div className={totalRowClasses[variant]}>

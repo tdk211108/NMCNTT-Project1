@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { categoryEnum, products } from './products';
 import { users } from './auth';
+import { userVouchers } from './vouchers';
 
 export const paymentMethodEnum = pgEnum('payment_method', ['cod', 'bank_transfer', 'card']);
 
@@ -40,8 +41,13 @@ export const orders = pgTable(
     totalQuantity: integer('total_quantity').notNull(),
     subtotalVnd: bigint('subtotal_vnd', { mode: 'number' }).notNull(),
     shippingFeeVnd: bigint('shipping_fee_vnd', { mode: 'number' }).notNull(),
+    voucherId: uuid('voucher_id').references(() => userVouchers.id, { onDelete: 'set null' }),
+    voucherCode: text('voucher_code'),
+    voucherTitle: text('voucher_title'),
+    discountVnd: bigint('discount_vnd', { mode: 'number' }).notNull().default(0),
     totalVnd: bigint('total_vnd', { mode: 'number' }).notNull(),
     statusStage: smallint('status_stage').notNull().default(0),
+    deliverySpinsGrantedAt: timestamp('delivery_spins_granted_at', { withTimezone: true }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -52,7 +58,14 @@ export const orders = pgTable(
     check('orders_total_quantity_chk', sql`${t.totalQuantity} BETWEEN 1 AND 2000`),
     check('orders_subtotal_positive_chk', sql`${t.subtotalVnd} > 0`),
     check('orders_shipping_fee_chk', sql`${t.shippingFeeVnd} IN (0, 50000)`),
-    check('orders_total_sum_chk', sql`${t.totalVnd} = ${t.subtotalVnd} + ${t.shippingFeeVnd}`),
+    check(
+      'orders_discount_range_chk',
+      sql`${t.discountVnd} >= 0 AND ${t.discountVnd} <= ${t.subtotalVnd} + ${t.shippingFeeVnd}`,
+    ),
+    check(
+      'orders_total_sum_chk',
+      sql`${t.totalVnd} = ${t.subtotalVnd} + ${t.shippingFeeVnd} - ${t.discountVnd}`,
+    ),
     check('orders_status_stage_chk', sql`${t.statusStage} BETWEEN 0 AND 4`),
     check(
       'orders_cancelled_stage_chk',

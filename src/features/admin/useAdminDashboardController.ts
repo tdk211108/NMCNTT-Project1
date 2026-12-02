@@ -8,13 +8,22 @@ import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { AdminDashboardStatsResponse, AdminResetResponse } from '@/shared/types';
 import { adminApiFetch, handleAdminApiError } from './admin-error';
 
+function getCurrentVietnamMonth(): number {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000).getUTCMonth() + 1;
+}
+
 export function useAdminDashboardController() {
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState<number>(getCurrentVietnamMonth);
 
   const statsQuery = useQuery({
-    queryKey: ['admin', 'dashboard'],
-    queryFn: () => adminApiFetch<AdminDashboardStatsResponse>(queryClient, '/api/admin/dashboard'),
+    queryKey: ['admin', 'dashboard', selectedMonth],
+    queryFn: () =>
+      adminApiFetch<AdminDashboardStatsResponse>(
+        queryClient,
+        `/api/admin/dashboard?month=${selectedMonth}`,
+      ),
   });
 
   const resetMutation = useMutation({
@@ -39,6 +48,7 @@ export function useAdminDashboardController() {
   return {
     state: {
       confirmOpen,
+      selectedMonth,
       isResetting: resetMutation.isPending,
       lastResetResult: resetMutation.data ?? null,
       stats: statsQuery.data ?? null,
@@ -46,6 +56,7 @@ export function useAdminDashboardController() {
       statsError: statsQuery.error?.message ?? null,
     },
     actions: {
+      onChangeMonth: (month: number) => setSelectedMonth(month),
       onOpenConfirm: () => setConfirmOpen(true),
       onCloseConfirm: () => setConfirmOpen(false),
       onConfirmReset: () => resetMutation.mutate(),

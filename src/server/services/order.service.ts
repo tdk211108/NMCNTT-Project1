@@ -6,6 +6,7 @@ import { MY_ORDERS_MAX_ROWS, ORDER_STAGE_VALUES } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { orderLookupSchema } from '@/shared/schemas';
 import type {
+  AppliedVoucherSummary,
   CheckoutRequest,
   CustomerOrderSummary,
   OrderBoard,
@@ -15,7 +16,7 @@ import type {
 } from '@/shared/types';
 import { signOrderAccessToken } from '../auth/order-token';
 import { getDb, type DbClient, type DbExecutor } from '../db/client';
-import { orderItems, orders, orderStatusEvents, products } from '../db/schema';
+import { orderItems, orders, orderStatusEvents, products, userVouchers } from '../db/schema';
 import { formatAddressLine } from '../domain/name';
 import { maskPhone } from '../domain/masking';
 import { generateOrderId } from '../domain/order-id';
@@ -24,6 +25,7 @@ import { derivePaymentReference } from '../payments/demo-bank';
 import { checkRateLimit, recordAuthFailure } from '../security/rate-limit';
 import { quoteAvailableCart } from './cart.service';
 import { validateCheckoutCustomer, type ValidatedCheckoutCustomer } from './checkout.service';
+import { grantDeliverySpinsForOrderInTx } from './voucher.service';
 
 const MAX_ORDER_ID_RETRIES = 5;
 
@@ -31,6 +33,7 @@ function computeCanonicalRequestHash(
   items: readonly { productId: string; quantity: number }[],
   customer: ValidatedCheckoutCustomer,
   paymentMethod: PaymentMethod,
+  voucherId: string | null = null,
 ): string {
   const canonical = {
     items: [...items]
@@ -45,6 +48,7 @@ function computeCanonicalRequestHash(
       note: customer.note,
     },
     paymentMethod,
+    voucherId,
   };
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
@@ -100,12 +104,28 @@ function buildOrderBoardFromRows(
   itemRows: OrderItemRowWithImage[],
   eventRows: (typeof orderStatusEvents.$inferSelect)[],
   options: { maskCustomerPhone: boolean },
+  voucherMeta?: {
+    kind: AppliedVoucherSummary['kind'] | null;
+    discountPercent: number | null;
+    targetProductId: string | null;
+  },
 ): OrderBoard {
   const reachedByStage = new Map<number, string>(
     eventRows.map((event) => [event.stage, event.occurredAt.toISOString()]),
   );
 
   const { stage, cancelledAt, isCancelled } = resolveOrderStatusMeta(orderRow);
+  const appliedVoucher: AppliedVoucherSummary | null =
+    orderRow.voucherId && orderRow.voucherCode && orderRow.voucherTitle
+      ? {
+          id: orderRow.voucherId,
+          code: orderRow.voucherCode,
+          title: orderRow.voucherTitle,
+          kind: voucherMeta?.kind ?? 'order_percent',
+          discountPercent: voucherMeta?.discountPercent ?? 0,
+          targetProductId: voucherMeta?.targetProductId ?? null,
+        }
+      : null;
 
   return {
     orderId: orderRow.id,
@@ -146,6 +166,8 @@ function buildOrderBoardFromRows(
     totalQuantity: orderRow.totalQuantity,
     subtotalVnd: orderRow.subtotalVnd,
     shippingFeeVnd: orderRow.shippingFeeVnd,
+    discountVnd: orderRow.discountVnd,
+    appliedVoucher,
     totalVnd: orderRow.totalVnd,
     createdAt: orderRow.createdAt.toISOString(),
   };
@@ -156,13 +178,19 @@ export async function loadOrderBoard(
   db: DbExecutor,
   options: { maskCustomerPhone: boolean },
 ): Promise<OrderBoard | null> {
-  const [orderRow] = await db
-    .select()
+  const [row] = await db
+    .select({
+      order: orders,
+      voucherKind: userVouchers.kind,
+      voucherDiscountPercent: userVouchers.discountPercent,
+      voucherTargetProductId: userVouchers.targetProductId,
+    })
     .from(orders)
+    .leftJoin(userVouchers, eq(orders.voucherId, userVouchers.id))
     .where(eq(orders.id, orderId))
     .limit(1);
 
-  if (!orderRow) {
+  if (!row) {
     return null;
   }
 
@@ -183,7 +211,11 @@ export async function loadOrderBoard(
       .orderBy(asc(orderStatusEvents.stage)),
   ]);
 
-  return buildOrderBoardFromRows(orderRow, itemRows, eventRows, options);
+  return buildOrderBoardFromRows(row.order, itemRows, eventRows, options, {
+    kind: row.voucherKind,
+    discountPercent: row.voucherDiscountPercent,
+    targetProductId: row.voucherTargetProductId,
+  });
 }
 
 async function resolveExistingIdempotentOrder(
@@ -231,6 +263,7 @@ export async function createOrder(
     request.items,
     customer,
     request.paymentMethod,
+    request.voucherId ?? null,
   );
 
   for (let attempt = 1; attempt <= MAX_ORDER_ID_RETRIES; attempt++) {
@@ -248,6 +281,7 @@ export async function createOrder(
         const quote = await quoteAvailableCart(
           request.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
           tx,
+          { voucherId: request.voucherId ?? null, userId },
         );
 
         const orderId = generateId();
@@ -273,6 +307,10 @@ export async function createOrder(
             totalQuantity: quote.totalQuantity,
             subtotalVnd: quote.subtotalVnd,
             shippingFeeVnd: quote.shippingFeeVnd,
+            voucherId: quote.appliedVoucher?.id ?? null,
+            voucherCode: quote.appliedVoucher?.code ?? null,
+            voucherTitle: quote.appliedVoucher?.title ?? null,
+            discountVnd: quote.discountVnd,
             totalVnd: quote.totalVnd,
             statusStage: 0,
           })
@@ -289,6 +327,54 @@ export async function createOrder(
             throw new AppError('INTERNAL');
           }
           return { board: raceWinner, replayed: true };
+        }
+
+        // Lock product rows in consistent productId order to prevent concurrent checkout deadlocks.
+        const sortedLines = [...quote.lines].sort((a, b) =>
+          a.productId.localeCompare(b.productId),
+        );
+        for (const line of sortedLines) {
+          const decremented = await tx
+            .update(products)
+            .set({
+              stockQuantity: sql`${products.stockQuantity} - ${line.quantity}`,
+              updatedAt: sql`now()`,
+            })
+            .where(
+              and(
+                eq(products.id, line.productId),
+                isNull(products.deletedAt),
+                sql`${products.stockQuantity} >= ${line.quantity}`,
+              ),
+            )
+            .returning({ id: products.id });
+
+          if (decremented.length === 0) {
+            throw new AppError('OUT_OF_STOCK', {
+              details: { items: [{ productId: line.productId, name: line.name }] },
+            });
+          }
+        }
+
+        if (quote.appliedVoucher && userId) {
+          const markedVoucher = await tx
+            .update(userVouchers)
+            .set({
+              usedAt: sql`now()`,
+              usedOrderId: orderId,
+            })
+            .where(
+              and(
+                eq(userVouchers.id, quote.appliedVoucher.id),
+                eq(userVouchers.userId, userId),
+                isNull(userVouchers.usedAt),
+              ),
+            )
+            .returning({ id: userVouchers.id });
+
+          if (markedVoucher.length === 0) {
+            throw new AppError('VOUCHER_UNAVAILABLE');
+          }
         }
 
         await tx.insert(orderItems).values(
@@ -471,7 +557,7 @@ export async function advanceOrderStage(
           sql`${orders.statusStage} < 4`,
         ),
       )
-      .returning({ id: orders.id });
+      .returning({ id: orders.id, userId: orders.userId });
 
     if (updated.length === 0) {
       await throwOrderStateConflict('STALE_STAGE', orderId, tx, {
@@ -487,6 +573,10 @@ export async function advanceOrderStage(
         stage: expectedStage + 1,
       })
       .onConflictDoNothing();
+
+    if (expectedStage + 1 === 4 && updated[0].userId) {
+      await grantDeliverySpinsForOrderInTx(orderId, updated[0].userId, tx);
+    }
 
     const updatedBoard = await loadOrderBoard(orderId, tx, boardOptions);
     if (!updatedBoard) {
@@ -527,6 +617,25 @@ export async function cancelOrder(
         maskCustomerPhone: true,
         checkCancelled: true,
       });
+    }
+
+    const itemsToRestore = await tx
+      .select({
+        productId: orderItems.productId,
+        quantity: orderItems.quantity,
+      })
+      .from(orderItems)
+      .where(eq(orderItems.orderId, orderId))
+      .orderBy(asc(orderItems.productId));
+
+    for (const item of itemsToRestore) {
+      await tx
+        .update(products)
+        .set({
+          stockQuantity: sql`${products.stockQuantity} + ${item.quantity}`,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(products.id, item.productId));
     }
 
     const updatedBoard = await loadOrderBoard(orderId, tx, { maskCustomerPhone: true });

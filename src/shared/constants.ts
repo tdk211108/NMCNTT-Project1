@@ -130,6 +130,21 @@ export const MY_ORDERS_MAX_ROWS = 100;
 export const COMMENT_MIN_LEN = 2;
 export const COMMENT_MAX_LEN = 1000;
 export const PRODUCT_COMMENTS_MAX_ROWS = 100;
+export const COMMENT_RATING_MIN = 1;
+export const COMMENT_RATING_MAX = 5;
+export const COMMENT_RATING_STEP = 0.5;
+
+export const DEFAULT_PRODUCT_STOCK = 100;
+export const LIMITED_EDITION_GPU_STOCK = 10;
+export const MAX_PRODUCT_STOCK = 100_000;
+
+export const FIRST_LOGIN_BONUS_SPINS = 3;
+export const DELIVERED_ORDER_BONUS_SPINS = 3;
+export const HATSUNE_MIKU_GPU_PRODUCT_ID = 'gpu-asus-rog-astral-rtx-5080-16gb-hatsune-miku-oc';
+export const WHEEL_TOTAL_WEIGHT = 1000;
+export const WHEEL_RECENT_SPINS_LIMIT = 20;
+export const ADMIN_VOUCHERS_MAX_ROWS = 200;
+export const VOUCHER_CODE_PREFIX = 'CR-VCH-';
 
 export const WARRANTY_MONTHS = 36;
 export const PACKAGING_DEFAULT = 'full_box' as const;

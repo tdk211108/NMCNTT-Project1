@@ -28,13 +28,18 @@ import type {
   AddressOption,
   CheckoutRequest,
   PrepareResponse,
+  VoucherHubResponse,
 } from '@/shared/types';
 import {
   clearCheckoutAttempt,
   saveCheckoutAttempt,
   type StoredCheckoutAttempt,
 } from './attempt-storage';
-import { handleUnavailableProductsError, usePlaceOrder } from './usePlaceOrder';
+import {
+  handleOutOfStockError,
+  handleUnavailableProductsError,
+  usePlaceOrder,
+} from './usePlaceOrder';
 
 const checkoutFormSchema = z.object({
   fullName: z
@@ -93,8 +98,27 @@ export function useCheckoutController() {
 
   const [reviewAttempt, setReviewAttempt] = useState<StoredCheckoutAttempt | null>(null);
   const [countdown, setCountdown] = useState(REVIEW_COUNTDOWN_SECONDS);
+  const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(null);
 
-  const { items, hasHydrated, quote } = useCartQuote('checkout');
+  const isCustomer = authState.user?.role === 'customer';
+  const vouchersQuery = useQuery({
+    queryKey: ['vouchers'],
+    queryFn: () => apiFetch<VoucherHubResponse>('/api/vouchers'),
+    enabled: isCustomer,
+  });
+
+  const availableVouchers = (vouchersQuery.data?.vouchers ?? []).filter((v) => v.usedAt === null);
+
+  const handleVoucherRejected = useCallback((err: ApiClientError) => {
+    setSelectedVoucherId(null);
+    showToast(err.message, 'warning');
+  }, []);
+
+  const { items, hasHydrated, quote } = useCartQuote(
+    'checkout',
+    selectedVoucherId,
+    handleVoucherRejected,
+  );
 
   useEffect(() => {
     if (
@@ -184,6 +208,7 @@ export function useCheckoutController() {
         note: values.note || undefined,
       },
       paymentMethod: values.paymentMethod,
+      voucherId: selectedVoucherId,
     };
 
     try {
@@ -195,6 +220,18 @@ export function useCheckoutController() {
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'PRODUCT_UNAVAILABLE') {
         handleUnavailableProductsError(err, router, clearReviewAndRedirect);
+        return;
+      }
+      if (err instanceof ApiClientError && err.code === 'OUT_OF_STOCK') {
+        handleOutOfStockError(err, router, clearReviewAndRedirect);
+        return;
+      }
+      if (
+        err instanceof ApiClientError &&
+        (err.code === 'VOUCHER_NOT_APPLICABLE' || err.code === 'VOUCHER_UNAVAILABLE')
+      ) {
+        setSelectedVoucherId(null);
+        showToast(err.message, 'error');
         return;
       }
       showToast(
@@ -234,6 +271,10 @@ export function useCheckoutController() {
       isAuthLoading: authState.isLoading,
       isAuthenticated: authState.isAuthenticated,
       quote,
+      cartProductIds: items.map((item) => item.productId),
+      vouchers: availableVouchers,
+      isLoadingVouchers: vouchersQuery.isLoading,
+      selectedVoucherId,
       provinces: provincesQuery.data ?? [],
       wards: wardsQuery.data ?? [],
       isLoadingWards: wardsQuery.isLoading,
@@ -253,6 +294,9 @@ export function useCheckoutController() {
       },
       onWardChange: (wardCode: string) => {
         form.setValue('wardCode', wardCode, { shouldValidate: true });
+      },
+      onSelectVoucher: (voucherId: string | null) => {
+        setSelectedVoucherId(voucherId);
       },
       onSubmitForm: form.handleSubmit(onSubmitForm),
       onCancelReview: () => {

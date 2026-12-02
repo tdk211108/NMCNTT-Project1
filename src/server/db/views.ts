@@ -13,6 +13,7 @@ export const storefrontProductsV = pgView('storefront_products_v', {
   category: categoryEnum('category').notNull(),
   name: text('name').notNull(),
   priceVnd: bigint('price_vnd', { mode: 'number' }).notNull(),
+  stockQuantity: integer('stock_quantity').notNull(),
   imageUrl: text('image_url'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
   vendor: text('vendor').notNull(),
@@ -24,4 +25,6 @@ export const storefrontProductsV = pgView('storefront_products_v', {
   passmarkRaw: integer('passmark_raw').notNull(),
   normalizedScore: numeric('normalized_score', { precision: 5, scale: 1, mode: 'number' }).notNull(),
   searchText: text('search_text').notNull(),
+  ratingAvg: numeric('rating_avg', { precision: 2, scale: 1, mode: 'number' }),
+  ratingCount: integer('rating_count').notNull(),
 }).existing();

@@ -42,6 +42,8 @@ const sampleOrder: OrderBoard = {
   totalQuantity: 2,
   subtotalVnd: 25_000_000,
   shippingFeeVnd: 0,
+  discountVnd: 0,
+  appliedVoucher: null,
   totalVnd: 25_000_000,
   createdAt: '2026-11-26T10:00:00.000Z',
 };

@@ -8,7 +8,7 @@ import type {
   OrderBoard,
 } from '@/shared/types';
 import { getDb, type DbClient } from '../db/client';
-import { orderItems, orders, products } from '../db/schema';
+import { orderItems, orders, products, users } from '../db/schema';
 import { computeAdminMonthlyStats, getVietnamMonthWindow } from '../domain/admin-dashboard';
 import { AppError } from '../http/errors';
 import { loadOrderBoard, resolveOrderStatusMeta } from './order.service';
@@ -56,8 +56,9 @@ export async function getAdminOrderDetail(
 export async function getAdminMonthlyDashboardStats(
   db: DbClient = getDb(),
   now: Date = new Date(),
+  month?: number,
 ): Promise<AdminDashboardStatsResponse> {
-  const window = getVietnamMonthWindow(now);
+  const window = getVietnamMonthWindow(now, month);
   const activeMonthCondition = and(
     gte(orders.createdAt, window.startUtc),
     lt(orders.createdAt, window.endUtc),
@@ -68,6 +69,12 @@ export async function getAdminMonthlyDashboardStats(
     db
       .select({
         id: orders.id,
+        userId: orders.userId,
+        customerName: orders.customerName,
+        phone: orders.phone,
+        userDisplayName: users.displayName,
+        userUsername: users.username,
+        userAvatarUrl: users.avatarUrl,
         totalVnd: orders.totalVnd,
         totalQuantity: orders.totalQuantity,
         statusStage: orders.statusStage,
@@ -75,6 +82,7 @@ export async function getAdminMonthlyDashboardStats(
         createdAt: orders.createdAt,
       })
       .from(orders)
+      .leftJoin(users, eq(orders.userId, users.id))
       .where(activeMonthCondition),
     db
       .select({
@@ -92,5 +100,5 @@ export async function getAdminMonthlyDashboardStats(
       .where(and(activeMonthCondition, eq(orders.statusStage, 4))),
   ]);
 
-  return computeAdminMonthlyStats(orderRows, itemRows, now);
+  return computeAdminMonthlyStats(orderRows, itemRows, now, month);
 }

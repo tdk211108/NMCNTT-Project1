@@ -77,7 +77,12 @@ export function useCartController(notice?: string | null) {
       return;
     }
 
-    const clamped = Math.min(CART_MAX_QTY, parsed);
+    const line = lines.find((l) => l.productId === productId);
+    const maxQty =
+      line && line.stockQuantity > 0
+        ? Math.min(CART_MAX_QTY, line.stockQuantity)
+        : CART_MAX_QTY;
+    const clamped = Math.min(maxQty, parsed);
     setQuantity(productId, clamped);
     clearDraftQty(productId);
   }
@@ -112,8 +117,15 @@ export function useCartController(notice?: string | null) {
     actions: {
       onDismissAdvisory: () => writeAdvisoryDismissed(true),
       onReopenAdvisory: () => writeAdvisoryDismissed(false),
-      onIncrement: (productId: string, currentQty: number) =>
-        setQuantity(productId, currentQty + 1),
+      onIncrement: (productId: string, currentQty: number) => {
+        const line = lines.find((l) => l.productId === productId);
+        const maxQty =
+          line && line.stockQuantity > 0
+            ? Math.min(CART_MAX_QTY, line.stockQuantity)
+            : CART_MAX_QTY;
+        if (currentQty >= maxQty) return;
+        setQuantity(productId, currentQty + 1);
+      },
       onDecrement: (productId: string, currentQty: number) => {
         if (currentQty <= 1) {
           setPendingRemoveId(productId);

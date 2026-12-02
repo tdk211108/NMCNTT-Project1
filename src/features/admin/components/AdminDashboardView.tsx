@@ -8,7 +8,9 @@ import {
   Layers,
   Package,
   ShoppingBag,
+  Ticket,
   Trophy,
+  Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { AlertDialog } from '@/components/ui/AlertDialog';
@@ -16,7 +18,9 @@ import { Button } from '@/components/ui/Button';
 import { Badge, Card, orderStatusBadgeVariant } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { Select } from '@/components/ui/Select';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { formatNumberVi, formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
@@ -54,10 +58,21 @@ const DASHBOARD_SHORTCUTS = [
     testId: TEST_IDS.admin.dashboardCardOrders,
     Icon: ClipboardList,
   },
+  {
+    href: '/admin/vouchers',
+    code: '05',
+    label: VI_MESSAGES.admin.navVouchers,
+    testId: TEST_IDS.admin.dashboardCardVouchers,
+    Icon: Ticket,
+  },
 ] as const;
+
+const MONTH_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+const FALLBACK_YEAR = new Date().getFullYear();
 
 export function AdminDashboardView({ state, actions }: AdminDashboardViewProps) {
   const { stats } = state;
+  const displayYear = stats?.year ?? FALLBACK_YEAR;
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,13 +87,30 @@ export function AdminDashboardView({ state, actions }: AdminDashboardViewProps) 
       </div>
 
       <section data-testid={TEST_IDS.admin.statsSection} className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <h2 className="font-display text-lg font-bold text-ink">
-            {stats
-              ? VI_MESSAGES.admin.stats.sectionTitle(stats.monthLabel)
-              : VI_MESSAGES.admin.navDashboard}
-          </h2>
-          <p className="text-xs text-ink-muted">{VI_MESSAGES.admin.stats.resetNote}</p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-display text-lg font-bold text-ink">
+              {stats
+                ? VI_MESSAGES.admin.stats.sectionTitle(stats.monthLabel)
+                : VI_MESSAGES.admin.navDashboard}
+            </h2>
+            <p className="text-xs text-ink-muted">{VI_MESSAGES.admin.stats.resetNote}</p>
+          </div>
+
+          <div className="w-full sm:w-52">
+            <Select
+              aria-label={VI_MESSAGES.admin.stats.monthSelectLabel}
+              data-testid={TEST_IDS.admin.statsMonthSelect}
+              value={String(state.selectedMonth)}
+              onChange={(e) => actions.onChangeMonth(Number(e.target.value))}
+            >
+              {MONTH_NUMBERS.map((month) => (
+                <option key={month} value={String(month)}>
+                  {VI_MESSAGES.admin.stats.monthOptionLabel(month, displayYear)}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
 
         {state.isLoadingStats ? (
@@ -274,11 +306,98 @@ export function AdminDashboardView({ state, actions }: AdminDashboardViewProps) 
                 </ResponsiveTableWrapper>
               )}
             </Card>
+
+            <Card className="flex flex-col gap-4">
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 shrink-0 text-signal" aria-hidden="true" />
+                  <h3 className="font-display text-base font-bold text-ink">
+                    {VI_MESSAGES.admin.stats.topBuyersTitle}
+                  </h3>
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {VI_MESSAGES.admin.stats.topBuyersSubtitle}
+                </p>
+              </div>
+
+              {stats.topBuyers.length === 0 ? (
+                <div data-testid={TEST_IDS.admin.topBuyersEmpty}>
+                  <EmptyState title={VI_MESSAGES.admin.stats.topBuyersEmpty} />
+                </div>
+              ) : (
+                <ResponsiveTableWrapper label={VI_MESSAGES.admin.stats.topBuyersTitle}>
+                  <table
+                    data-testid={TEST_IDS.admin.topBuyersTable}
+                    className="w-full min-w-[540px] border-collapse text-left text-sm"
+                  >
+                    <thead>
+                      <tr className="border-b border-border bg-surface-subtle">
+                        <th className="px-3 py-2 font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topColRank}
+                        </th>
+                        <th className="px-3 py-2 font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topBuyerColCustomer}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topBuyerColOrders}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topBuyerColItems}
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold text-ink-muted">
+                          {VI_MESSAGES.admin.stats.topBuyerColSpent}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.topBuyers.map((buyer, idx) => (
+                        <tr
+                          key={buyer.buyerKey}
+                          data-testid={TEST_IDS.admin.topBuyerRow(buyer.buyerKey)}
+                          className="border-b border-border last:border-b-0"
+                        >
+                          <td className="px-3 py-2 font-mono font-bold tabular-nums text-accent-ink">
+                            #{idx + 1}
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center gap-2.5">
+                              <UserAvatar
+                                src={buyer.avatarUrl}
+                                name={buyer.displayName}
+                                className="h-8 w-8 border border-border-strong bg-surface-subtle"
+                                fallbackClassName="text-xs text-ink"
+                              />
+                              <div className="flex flex-col">
+                                <span className="font-medium text-ink">{buyer.displayName}</span>
+                                {buyer.username ? (
+                                  <span className="font-mono text-xs text-ink-muted">
+                                    @{buyer.username}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-ink">
+                            {formatNumberVi(buyer.orderCount)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-ink">
+                            {formatNumberVi(buyer.totalItems)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-accent-ink">
+                            {formatVnd(buyer.totalSpentVnd)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ResponsiveTableWrapper>
+              )}
+            </Card>
           </>
         ) : null}
       </section>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {DASHBOARD_SHORTCUTS.map((item) => (
           <Link
             key={item.href}

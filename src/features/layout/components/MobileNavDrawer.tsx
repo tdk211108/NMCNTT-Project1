@@ -10,6 +10,7 @@ import {
   PackageSearch,
   ShieldAlert,
   ShoppingCart,
+  Ticket,
   Trophy,
   User,
   X,
@@ -192,6 +193,7 @@ export function MobileNavDrawer({
     { href: '/cpu', label: VI_MESSAGES.nav.cpu, Icon: Cpu },
     { href: '/gpu', label: VI_MESSAGES.nav.gpu, Icon: Layers },
     { href: '/tools/perf-per-price', label: VI_MESSAGES.nav.perfPerPrice, Icon: Trophy },
+    { href: '/voucher', label: VI_MESSAGES.nav.voucher, Icon: Ticket },
     ...(isAdmin ? [] : [{ href: '/orders/lookup', label: VI_MESSAGES.nav.orderLookup, Icon: PackageSearch }]),
   ];
 

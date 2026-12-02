@@ -26,7 +26,7 @@ export function useProductDetailController(id: string) {
     },
     actions: {
       onBuyNow: () => {
-        if (!detail) return;
+        if (!detail || detail.stockStatus === 'out_of_stock' || detail.stockQuantity <= 0) return;
         const added = addToCart({
           productId: detail.id,
           unitPriceVnd: detail.priceVnd,
@@ -36,7 +36,7 @@ export function useProductDetailController(id: string) {
         }
       },
       onAddToCart: () => {
-        if (!detail) return;
+        if (!detail || detail.stockStatus === 'out_of_stock' || detail.stockQuantity <= 0) return;
         addToCart({
           productId: detail.id,
           name: detail.name,

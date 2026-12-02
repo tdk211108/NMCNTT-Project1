@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCommentThreads,
   canDeleteComment,
+  canReplyToComment,
+  computeAverageRating,
+  isValidHalfStarRating,
   resolveCommentEligibility,
 } from '@/server/domain/comments';
 import type { ProductCommentItem, SessionUser } from '@/shared/types';
@@ -37,6 +40,7 @@ function makeItem(overrides: Partial<ProductCommentItem> & { id: string }): Prod
     authorName: 'Người Mua',
     authorAvatarUrl: null,
     isAdmin: false,
+    rating: 5,
     content: 'Nội dung mẫu',
     createdAt: '2026-11-30T10:00:00.000Z',
     canDelete: false,
@@ -45,12 +49,36 @@ function makeItem(overrides: Partial<ProductCommentItem> & { id: string }): Prod
 }
 
 describe('domain/comments', () => {
-  it('resolves eligibility for guest, non-buyer, delivered buyer, and admin', () => {
-    expect(resolveCommentEligibility(null, false)).toBe('login_required');
-    expect(resolveCommentEligibility(null, true)).toBe('login_required');
-    expect(resolveCommentEligibility(adminUser, false)).toBe('eligible');
-    expect(resolveCommentEligibility(customerUser, false)).toBe('not_purchased');
-    expect(resolveCommentEligibility(customerUser, true)).toBe('eligible');
+  it('validates half-star ratings between 1 and 5', () => {
+    for (const valid of [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]) {
+      expect(isValidHalfStarRating(valid)).toBe(true);
+    }
+    for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY, 0, 0.5, -1, 5.5, 6, 1.2, 4.75]) {
+      expect(isValidHalfStarRating(invalid)).toBe(false);
+    }
+  });
+
+  it('computes 1-decimal average ratings or null when empty', () => {
+    expect(computeAverageRating([])).toBeNull();
+    expect(computeAverageRating([4.5])).toBe(4.5);
+    expect(computeAverageRating([5, 4, 4.5])).toBe(4.5);
+    expect(computeAverageRating([5, 4, 4])).toBe(4.3);
+    expect(computeAverageRating([5, 5, 4])).toBe(4.7);
+  });
+
+  it('allows replies strictly for admin sessions', () => {
+    expect(canReplyToComment(null)).toBe(false);
+    expect(canReplyToComment(customerUser)).toBe(false);
+    expect(canReplyToComment(adminUser)).toBe(true);
+  });
+
+  it('resolves eligibility for guest, admin, non-buyer, repeat reviewer, and eligible buyer', () => {
+    expect(resolveCommentEligibility(null, false, false)).toBe('login_required');
+    expect(resolveCommentEligibility(null, true, true)).toBe('login_required');
+    expect(resolveCommentEligibility(adminUser, false, false)).toBe('admin_reply_only');
+    expect(resolveCommentEligibility(customerUser, false, false)).toBe('not_purchased');
+    expect(resolveCommentEligibility(customerUser, true, true)).toBe('already_reviewed');
+    expect(resolveCommentEligibility(customerUser, true, false)).toBe('eligible');
   });
 
   it('authorizes deletion for admin on all comments and customer on own comments only', () => {
@@ -75,17 +103,23 @@ describe('domain/comments', () => {
         id: 'rep-2',
         parentId: 'r-new',
         isAdmin: true,
+        rating: null,
         authorName: 'Quản trị viên',
         createdAt: '2026-11-30T12:05:00.000Z',
       }),
       makeItem({
         id: 'rep-1',
         parentId: 'r-new',
+        isAdmin: true,
+        rating: null,
+        authorName: 'Quản trị viên',
         createdAt: '2026-11-30T12:02:00.000Z',
       }),
       makeItem({
         id: 'rep-orphan',
         parentId: 'missing-root',
+        isAdmin: true,
+        rating: null,
         createdAt: '2026-11-30T12:03:00.000Z',
       }),
     ];

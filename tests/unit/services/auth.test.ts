@@ -429,6 +429,7 @@ describe('services/auth, OTP flows, profile stats & email notifications (Postgre
       .values({
         productId: 'cpu-amd-ryzen-7-9800x3d',
         userId: legacyUser.id,
+        rating: 4.5,
         content: 'Legacy Facebook comment',
       })
       .returning();

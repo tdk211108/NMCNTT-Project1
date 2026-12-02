@@ -22,6 +22,7 @@ async function invalidateAuthBoundQueries(queryClient: QueryClient): Promise<voi
     queryClient.invalidateQueries({ queryKey: ['orders', 'mine'] }),
     queryClient.invalidateQueries({ queryKey: ['profile'] }),
     queryClient.invalidateQueries({ queryKey: ['products', 'comments'] }),
+    queryClient.invalidateQueries({ queryKey: ['vouchers'] }),
   ]);
 }
 

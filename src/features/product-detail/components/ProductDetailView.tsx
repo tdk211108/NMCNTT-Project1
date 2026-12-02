@@ -8,6 +8,7 @@ import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ProductImage, ZoomableImageFrame } from '@/components/ui/ProductImage';
+import { StarRatingDisplay } from '@/components/ui/StarRating';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
 import { formatNumberVi, formatVnd } from '@/lib/format';
 import { VI_MESSAGES } from '@/shared/messages/vi';
@@ -39,6 +40,7 @@ export function ProductDetailView({ state, actions, commentsSlot }: ProductDetai
   }
 
   const { detail } = state;
+  const isOutOfStock = detail.stockStatus === 'out_of_stock' || detail.stockQuantity <= 0;
   const upgradeHref =
     detail.category === 'cpu'
       ? `/tools/upgrade?category=cpu&current=${encodeURIComponent(`store:${detail.id}`)}`
@@ -87,6 +89,18 @@ export function ProductDetailView({ state, actions, commentsSlot }: ProductDetai
 
             <h1 className="font-display text-xl font-bold text-ink sm:text-2xl">{detail.name}</h1>
 
+            {detail.ratingAvg !== null && detail.ratingAvg !== undefined ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <StarRatingDisplay rating={detail.ratingAvg} size="sm" />
+                <span className="font-mono font-bold tabular-nums text-ink">
+                  {detail.ratingAvg.toFixed(1)}
+                </span>
+                <span className="text-ink-muted">
+                  ({VI_MESSAGES.catalog.ratingCountLabel(detail.ratingCount)})
+                </span>
+              </div>
+            ) : null}
+
             <p className="font-mono text-2xl font-bold tabular-nums text-accent-ink sm:text-3xl">
               {formatVnd(detail.priceVnd)}
             </p>
@@ -94,7 +108,13 @@ export function ProductDetailView({ state, actions, commentsSlot }: ProductDetai
             <dl className="grid grid-cols-2 gap-2.5 border-y-2 border-border py-3 text-sm">
               <div>
                 <dt className="text-xs text-ink-muted sm:text-sm">{VI_MESSAGES.catalog.detailStockLabel}</dt>
-                <dd className="font-semibold text-success">{VI_MESSAGES.common.inStock}</dd>
+                {isOutOfStock ? (
+                  <dd className="font-semibold text-danger">{VI_MESSAGES.common.outOfStock}</dd>
+                ) : (
+                  <dd className="font-semibold text-success">
+                    {`${VI_MESSAGES.common.inStock} (${VI_MESSAGES.catalog.stockRemainingLabel(detail.stockQuantity)})`}
+                  </dd>
+                )}
               </div>
               <div>
                 <dt className="text-xs text-ink-muted sm:text-sm">{VI_MESSAGES.catalog.detailWarrantyLabel}</dt>
@@ -120,16 +140,18 @@ export function ProductDetailView({ state, actions, commentsSlot }: ProductDetai
               <Button
                 variant="primary"
                 size="lg"
+                disabled={isOutOfStock}
                 className="flex-1"
                 data-testid={TEST_IDS.detail.buyNow}
                 onClick={actions.onBuyNow}
               >
-                {VI_MESSAGES.catalog.buyNow}
+                {isOutOfStock ? VI_MESSAGES.common.outOfStock : VI_MESSAGES.catalog.buyNow}
               </Button>
               <AnimatedCartButton
                 ariaLabel={VI_MESSAGES.catalog.addToCartAria(detail.name)}
-                title={VI_MESSAGES.catalog.addToCart}
+                title={isOutOfStock ? VI_MESSAGES.common.outOfStock : VI_MESSAGES.catalog.addToCart}
                 size="detail"
+                disabled={isOutOfStock}
                 testId={TEST_IDS.detail.addToCart}
                 onAdd={actions.onAddToCart}
               />
@@ -250,18 +272,20 @@ export function ProductDetailView({ state, actions, commentsSlot }: ProductDetai
         </div>
         <AnimatedCartButton
           ariaLabel={VI_MESSAGES.catalog.addToCartAria(detail.name)}
-          title={VI_MESSAGES.catalog.addToCart}
+          title={isOutOfStock ? VI_MESSAGES.common.outOfStock : VI_MESSAGES.catalog.addToCart}
           size="card"
+          disabled={isOutOfStock}
           onAdd={actions.onAddToCart}
         />
         <Button
           variant="primary"
           size="md"
           cyber={false}
+          disabled={isOutOfStock}
           className="min-h-11 shrink-0 px-4"
           onClick={actions.onBuyNow}
         >
-          {VI_MESSAGES.catalog.buyNow}
+          {isOutOfStock ? VI_MESSAGES.common.outOfStock : VI_MESSAGES.catalog.buyNow}
         </Button>
       </div>
     </div>

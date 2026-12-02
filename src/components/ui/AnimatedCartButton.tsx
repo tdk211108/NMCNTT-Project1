@@ -9,6 +9,7 @@ export interface AnimatedCartButtonProps {
   ariaLabel: string;
   title?: string;
   size?: 'card' | 'detail';
+  disabled?: boolean;
   className?: string;
   testId?: string;
   onAdd: () => void;
@@ -22,6 +23,7 @@ export function AnimatedCartButton({
   ariaLabel,
   title,
   size = 'card',
+  disabled = false,
   className = '',
   testId,
   onAdd,
@@ -45,6 +47,7 @@ export function AnimatedCartButton({
   }
 
   function handleClick() {
+    if (disabled) return;
     onAdd();
     clearTimers();
     setDropSeq((prev) => prev + 1);
@@ -73,15 +76,20 @@ export function AnimatedCartButton({
   return (
     <motion.button
       type="button"
+      disabled={disabled}
       data-sfx="success"
       aria-label={ariaLabel}
       title={title}
       data-testid={testId}
       data-added={phase !== 'idle' ? 'true' : 'false'}
-      whileTap={{ scale: 0.91 }}
+      whileTap={disabled ? undefined : { scale: 0.91 }}
       onClick={handleClick}
-      className={`mtx-shadow-sm relative inline-flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-control border-2 p-0 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${sizeClass} ${
-        phase === 'added' ? 'border-success bg-highlight text-highlight-fg' : 'bg-surface text-ink border-border-strong hover:border-signal hover:text-accent-ink'
+      className={`mtx-shadow-sm relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-control border-2 p-0 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${sizeClass} ${
+        disabled
+          ? 'cursor-not-allowed border-border bg-surface text-ink-muted opacity-50'
+          : phase === 'added'
+            ? 'cursor-pointer border-success bg-highlight text-highlight-fg'
+            : 'cursor-pointer bg-surface text-ink border-border-strong hover:border-signal hover:text-accent-ink'
       } ${className}`}
     >
       {phase === 'dropping' ? (

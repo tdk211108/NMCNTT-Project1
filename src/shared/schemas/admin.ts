@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_PRICE_VND, SERIES_ID_REGEX } from '../constants';
+import { MAX_PRICE_VND, MAX_PRODUCT_STOCK, SERIES_ID_REGEX } from '../constants';
 import { normalizeWhitespaceNfc } from './checkout';
 
 const imageRefSchema = z.discriminatedUnion('kind', [
@@ -15,10 +15,13 @@ const imageRefSchema = z.discriminatedUnion('kind', [
 ]);
 
 const priceVndSchema = z.number().int().positive().max(MAX_PRICE_VND);
+const stockQuantitySchema = z.number().int().min(0).max(MAX_PRODUCT_STOCK);
+const stockDeltaSchema = z.number().int().min(-1000).max(1000);
 
 const cpuFieldsShape = {
   name: z.string().transform(normalizeWhitespaceNfc).pipe(z.string().min(2).max(150)),
   priceVnd: priceVndSchema,
+  stockQuantity: stockQuantitySchema.optional(),
   image: imageRefSchema,
   vendor: z.enum(['intel', 'amd']),
   architecture: z.string().transform(normalizeWhitespaceNfc).pipe(z.string().min(1)),
@@ -94,6 +97,7 @@ export const adminCpuInputSchema = z
 export const adminCpuPatchSchema = z
   .object({
     ...cpuFieldsShape,
+    stockDelta: stockDeltaSchema,
     passmarkSource: z.string().transform(normalizeWhitespaceNfc).pipe(z.string().min(1)),
   })
   .partial()
@@ -104,6 +108,7 @@ const gpuVariantFieldsShape = {
   name: z.string().transform(normalizeWhitespaceNfc).pipe(z.string().min(2).max(150)),
   aibBrand: z.string().transform(normalizeWhitespaceNfc).pipe(z.string().min(2).max(40)),
   priceVnd: priceVndSchema,
+  stockQuantity: stockQuantitySchema.optional(),
   image: imageRefSchema,
   isLimitedEdition: z.boolean().optional(),
   lengthMm: z.number().int().min(100).max(450),
@@ -117,7 +122,17 @@ export const adminGpuVariantInputSchema = z.object({
   ...gpuVariantFieldsShape,
 });
 
-export const adminGpuVariantPatchSchema = z.object(gpuVariantFieldsShape).partial().strict();
+export const adminGpuVariantPatchSchema = z
+  .object({
+    ...gpuVariantFieldsShape,
+    stockDelta: stockDeltaSchema,
+  })
+  .partial()
+  .strict();
+
+export const adminDashboardQuerySchema = z.object({
+  month: z.coerce.number().int().min(1).max(12).optional(),
+});
 
 export const adminCreateProductSchema = z.discriminatedUnion('category', [
   adminCpuInputSchema,

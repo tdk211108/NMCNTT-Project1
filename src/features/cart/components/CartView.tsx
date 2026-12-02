@@ -235,6 +235,12 @@ export function CartView({ state, actions }: CartViewProps) {
     return <Spinner />;
   }
 
+  const hasStockIssue = state.lines.some(
+    (line) =>
+      typeof line.stockQuantity === 'number' &&
+      (line.stockQuantity <= 0 || line.stockQuantity < line.quantity),
+  );
+
   return (
     <div className="flex flex-col gap-5 pb-24 sm:gap-6 lg:pb-0">
       <Breadcrumb
@@ -310,6 +316,21 @@ export function CartView({ state, actions }: CartViewProps) {
                       <p className="min-w-0 wrap-anywhere font-mono text-sm font-bold tabular-nums text-accent-ink">
                         {VI_MESSAGES.cart.lineTotalLabel}: {formatVnd(line.lineTotalVnd)}
                       </p>
+                      {typeof line.stockQuantity === 'number' ? (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                          {line.stockQuantity <= 0 ? (
+                            <Badge variant="danger">{VI_MESSAGES.common.outOfStock}</Badge>
+                          ) : line.stockQuantity < line.quantity ? (
+                            <Badge variant="danger">
+                              {VI_MESSAGES.cart.stockExceededWarning(line.stockQuantity)}
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-ink-muted">
+                              {VI_MESSAGES.catalog.stockRemainingLabel(line.stockQuantity)}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -343,6 +364,11 @@ export function CartView({ state, actions }: CartViewProps) {
                         size="sm"
                         cyber={false}
                         className="min-h-10 min-w-10 px-2"
+                        disabled={
+                          typeof line.stockQuantity === 'number'
+                            ? line.stockQuantity <= 0 || line.quantity >= line.stockQuantity
+                            : false
+                        }
                         aria-label={VI_MESSAGES.cart.increaseQtyAria(line.name)}
                         data-testid={TEST_IDS.cart.qtyInc(line.productId)}
                         onClick={() => actions.onIncrement(line.productId, line.quantity)}
@@ -382,7 +408,7 @@ export function CartView({ state, actions }: CartViewProps) {
               <Button
                 variant="primary"
                 size="lg"
-                disabled={state.lines.length === 0}
+                disabled={state.lines.length === 0 || hasStockIssue}
                 data-testid={TEST_IDS.cart.checkout}
                 onClick={actions.onProceedToCheckout}
               >
@@ -439,7 +465,7 @@ export function CartView({ state, actions }: CartViewProps) {
             variant="primary"
             size="md"
             cyber={false}
-            disabled={state.lines.length === 0}
+            disabled={state.lines.length === 0 || hasStockIssue}
             className="min-h-11 shrink-0 px-4"
             onClick={actions.onProceedToCheckout}
           >

@@ -1,7 +1,12 @@
 import 'server-only';
 
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { PRODUCT_ID_MAX_LEN } from '@/shared/constants';
+import {
+  DEFAULT_PRODUCT_STOCK,
+  LIMITED_EDITION_GPU_STOCK,
+  MAX_PRODUCT_STOCK,
+  PRODUCT_ID_MAX_LEN,
+} from '@/shared/constants';
 import {
   adminCpuPatchSchema,
   adminGpuVariantPatchSchema,
@@ -41,6 +46,7 @@ function buildCpuItemFromRow(
     category: 'cpu',
     name: product.name,
     priceVnd: product.priceVnd,
+    stockQuantity: product.stockQuantity,
     imageUrl: product.imageUrl,
     imageStoragePath: product.imageStoragePath,
     isSeed: product.isSeed,
@@ -75,6 +81,7 @@ function buildGpuItemFromRow(
     category: 'gpu',
     name: product.name,
     priceVnd: product.priceVnd,
+    stockQuantity: product.stockQuantity,
     imageUrl: product.imageUrl,
     imageStoragePath: product.imageStoragePath,
     isSeed: product.isSeed,
@@ -121,6 +128,29 @@ function resolveUpdatedImage(
       : null;
 
   return { ...nextImage, staleUploadPath };
+}
+
+function resolveStockUpdate(
+  patch: { stockDelta?: number; stockQuantity?: number },
+  existingProduct: typeof products.$inferSelect,
+) {
+  const definedKeys = Object.entries(patch)
+    .filter(([, value]) => value !== undefined)
+    .map(([key]) => key);
+  const isStockOnlyPatch =
+    definedKeys.length > 0 &&
+    definedKeys.every((key) => key === 'stockDelta' || key === 'stockQuantity');
+  const stockQuantity =
+    patch.stockDelta !== undefined
+      ? sql<number>`GREATEST(0, LEAST(${MAX_PRODUCT_STOCK}, ${products.stockQuantity} + ${patch.stockDelta}))`
+      : patch.stockQuantity !== undefined
+        ? patch.stockQuantity
+        : existingProduct.stockQuantity;
+
+  return {
+    stockQuantity,
+    isSeed: isStockOnlyPatch ? existingProduct.isSeed : false,
+  };
 }
 
 export async function listAdminProductsPage(
@@ -232,6 +262,7 @@ export async function createAdminProduct(
             category: 'cpu',
             name: input.name,
             priceVnd: input.priceVnd,
+            stockQuantity: input.stockQuantity ?? DEFAULT_PRODUCT_STOCK,
             imageUrl: imageCols.imageUrl,
             imageStoragePath: imageCols.imageStoragePath,
             isSeed: false,
@@ -278,6 +309,9 @@ export async function createAdminProduct(
           category: 'gpu',
           name: input.name,
           priceVnd: input.priceVnd,
+          stockQuantity:
+            input.stockQuantity ??
+            (input.isLimitedEdition ? LIMITED_EDITION_GPU_STOCK : DEFAULT_PRODUCT_STOCK),
           imageUrl: imageCols.imageUrl,
           imageStoragePath: imageCols.imageStoragePath,
           isSeed: false,
@@ -378,15 +412,17 @@ export async function updateAdminProduct(
 
         const nextImage = resolveUpdatedImage(patch.image, existingProduct);
         oldUploadToDelete = nextImage.staleUploadPath;
+        const stockUpdate = resolveStockUpdate(patch, existingProduct);
 
         const [updatedProduct] = await tx
           .update(products)
           .set({
             name: merged.name,
             priceVnd: merged.priceVnd,
+            stockQuantity: stockUpdate.stockQuantity,
             imageUrl: nextImage.imageUrl,
             imageStoragePath: nextImage.imageStoragePath,
-            isSeed: false,
+            isSeed: stockUpdate.isSeed,
             updatedAt: sql`now()`,
           })
           .where(eq(products.id, productId))
@@ -446,15 +482,17 @@ export async function updateAdminProduct(
 
       const nextImage = resolveUpdatedImage(patch.image, existingProduct);
       oldUploadToDelete = nextImage.staleUploadPath;
+      const stockUpdate = resolveStockUpdate(patch, existingProduct);
 
       const [updatedProduct] = await tx
         .update(products)
         .set({
           name: nextName,
           priceVnd: patch.priceVnd ?? existingProduct.priceVnd,
+          stockQuantity: stockUpdate.stockQuantity,
           imageUrl: nextImage.imageUrl,
           imageStoragePath: nextImage.imageStoragePath,
-          isSeed: false,
+          isSeed: stockUpdate.isSeed,
           updatedAt: sql`now()`,
         })
         .where(eq(products.id, productId))

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { eq, inArray } from 'drizzle-orm';
-import type { CartItemInput, CartLine, CartQuote, RemovedItem } from '@/shared/types';
+import type { AppliedVoucherSummary, CartItemInput, CartLine, CartQuote, RemovedItem } from '@/shared/types';
 import { getDb, type DbExecutor } from '../db/client';
 import { cpuSpecs, gpuSeries, gpuVariants, products } from '../db/schema';
 import { storefrontProductsV } from '../db/views';
@@ -13,10 +13,17 @@ import {
 import { computeLineTotalVnd, validateCartItems } from '../domain/cart-rules';
 import { calculateCartTotals } from '../domain/shipping';
 import { AppError } from '../http/errors';
+import { resolveApplicableVoucherForUser } from './voucher.service';
+
+export interface QuoteCartOptions {
+  voucherId?: string | null;
+  userId?: string | null;
+}
 
 export async function quoteCart(
   items: readonly CartItemInput[],
   db: DbExecutor = getDb(),
+  options?: QuoteCartOptions,
 ): Promise<CartQuote> {
   const ruleResult = validateCartItems(items, { allowEmpty: true });
   if (!ruleResult.ok) {
@@ -29,6 +36,8 @@ export async function quoteCart(
       removed: [],
       advisories: EMPTY_CART_ADVISORIES,
       ...calculateCartTotals([]),
+      discountVnd: 0,
+      appliedVoucher: null,
     };
   }
 
@@ -41,6 +50,7 @@ export async function quoteCart(
       category: storefrontProductsV.category,
       imageUrl: storefrontProductsV.imageUrl,
       priceVnd: storefrontProductsV.priceVnd,
+      stockQuantity: storefrontProductsV.stockQuantity,
       socket: storefrontProductsV.socket,
       seriesId: storefrontProductsV.seriesId,
       normalizedScore: storefrontProductsV.normalizedScore,
@@ -99,6 +109,7 @@ export async function quoteCart(
       imageUrl: active.imageUrl,
       unitPriceVnd: active.priceVnd,
       quantity: item.quantity,
+      stockQuantity: active.stockQuantity,
       lineTotalVnd: computeLineTotalVnd(active.priceVnd, item.quantity),
       priceChange,
     });
@@ -129,21 +140,59 @@ export async function quoteCart(
     }
   }
 
+  const totals = calculateCartTotals(lines);
+  let discountVnd = 0;
+  let appliedVoucher: AppliedVoucherSummary | null = null;
+
+  if (options?.voucherId) {
+    if (!options.userId) {
+      throw new AppError('UNAUTHORIZED');
+    }
+    if (lines.length > 0) {
+      const resolved = await resolveApplicableVoucherForUser(
+        options.voucherId,
+        options.userId,
+        lines,
+        totals.subtotalVnd,
+        totals.shippingFeeVnd,
+        db,
+      );
+      appliedVoucher = resolved.appliedVoucher;
+      discountVnd = resolved.discountVnd;
+    }
+  }
+
   return {
     lines,
     removed,
     advisories: evaluateCartAdvisories(advisorySpecs),
-    ...calculateCartTotals(lines),
+    ...totals,
+    discountVnd,
+    appliedVoucher,
+    totalVnd: totals.totalVnd - discountVnd,
   };
 }
 
 export async function quoteAvailableCart(
   items: readonly CartItemInput[],
   db: DbExecutor,
+  options?: QuoteCartOptions,
 ): Promise<CartQuote> {
-  const quote = await quoteCart(items, db);
+  const quote = await quoteCart(items, db, options);
   if (quote.removed.length > 0) {
     throw new AppError('PRODUCT_UNAVAILABLE', { details: { items: quote.removed } });
+  }
+  const outOfStock = quote.lines.filter((line) => line.stockQuantity < line.quantity);
+  if (outOfStock.length > 0) {
+    throw new AppError('OUT_OF_STOCK', {
+      details: {
+        items: outOfStock.map((line) => ({
+          productId: line.productId,
+          name: line.name,
+          stockQuantity: line.stockQuantity,
+        })),
+      },
+    });
   }
   return quote;
 }

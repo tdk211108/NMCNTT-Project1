@@ -42,6 +42,7 @@ function buildNavItems(isAdmin: boolean, compact = false): GooeyNavItem[] {
       })),
     },
     { href: '/tools/perf-per-price', label: VI_MESSAGES.nav.perfPerPrice },
+    { href: '/voucher', label: VI_MESSAGES.nav.voucher },
   ];
 
   if (!isAdmin) {

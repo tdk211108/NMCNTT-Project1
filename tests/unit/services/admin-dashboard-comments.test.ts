@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { createAdminSessionUser } from '@/server/auth/session';
 import { hashPassword } from '@/server/auth/password';
+import { createAdminSessionUser } from '@/server/auth/session';
 import type { DbClient } from '@/server/db/client';
-import { orders, productComments, users } from '@/server/db/schema';
+import {
+  orders,
+  productComments,
+  products,
+  users,
+  userVouchers,
+  wheelSpins,
+} from '@/server/db/schema';
 import { getAdminMonthlyDashboardStats } from '@/server/services/admin-order.service';
+import { getProductDetail, listProducts } from '@/server/services/catalog.service';
 import {
   createProductComment,
   deleteProductComment,
@@ -13,7 +21,11 @@ import {
 } from '@/server/services/comment.service';
 import { advanceOrderStage, cancelOrder, createOrder } from '@/server/services/order.service';
 import { resetSampleData } from '@/server/services/reset.service';
-import { PRODUCT_COMMENTS_MAX_ROWS } from '@/shared/constants';
+import {
+  DEFAULT_PRODUCT_STOCK,
+  LIMITED_EDITION_GPU_STOCK,
+  PRODUCT_COMMENTS_MAX_ROWS,
+} from '@/shared/constants';
 import type { SessionUser } from '@/shared/types';
 import { setupTestDbLifecycle, TEST_STORAGE_CONFIG } from '../../helpers/test-db';
 
@@ -35,6 +47,10 @@ const SAMPLE_CUSTOMER = {
   wardCode: '00004',
   streetAddress: '12 Nguyễn Huệ, Hoàn Kiếm',
 };
+
+const NORMAL_SEED_CPU_ID = 'cpu-amd-ryzen-7-9800x3d';
+const OTHER_SEED_CPU_ID = 'cpu-intel-core-i5-14600k';
+const LIMITED_EDITION_GPU_ID = 'gpu-asus-rog-astral-rtx-5090-edition-20';
 
 async function createCustomerSession(
   username: string,
@@ -64,283 +80,685 @@ async function createCustomerSession(
   };
 }
 
-describe('services/admin-dashboard & threaded product comments (PostgreSQL)', () => {
-  it('computes monthly dashboard stats and supports threaded comments with avatars, buyer replies, and full admin rights', async () => {
-    const buyerSession = await createCustomerSession(
-      'comment_buyer',
+async function createDeliveredOrderForUser(
+  userId: string,
+  productId: string,
+  quantity = 1,
+  phone = SAMPLE_CUSTOMER.phone,
+) {
+  const key = randomUUID();
+  const created = await createOrder(
+    {
+      idempotencyKey: key,
+      items: [{ productId, quantity }],
+      customer: { ...SAMPLE_CUSTOMER, phone },
+      paymentMethod: 'cod',
+    },
+    key,
+    db,
+    undefined,
+    userId,
+  );
+  for (let s = 0; s < 4; s += 1) {
+    await advanceOrderStage(created.order.orderId, s as 0 | 1 | 2 | 3, db);
+  }
+  return created.order;
+}
+
+async function countRows(table: typeof orders | typeof productComments | typeof userVouchers | typeof wheelSpins) {
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(table);
+  return count;
+}
+
+describe('services/admin-dashboard & half-star product reviews (PostgreSQL)', () => {
+  it('enforces half-star reviews, admin-only replies, and propagates rounded ratings to catalog', async () => {
+    const buyer1 = await createCustomerSession(
+      'review_buyer_1',
       'Nguyễn Minh An',
-      'buyer.comment@example.com',
+      'buyer1.review@example.com',
       'https://example.com/avatar-an.png',
     );
-    const otherSession = await createCustomerSession(
-      'other_user',
+    const buyer2 = await createCustomerSession(
+      'review_buyer_2',
+      'Phạm Gia Bảo',
+      'buyer2.review@example.com',
+    );
+    const buyer3 = await createCustomerSession(
+      'review_buyer_3',
+      'Võ Thanh Hà',
+      'buyer3.review@example.com',
+    );
+    const nonBuyer = await createCustomerSession(
+      'review_non_buyer',
       'Lê Thị Bình',
-      'other.comment@example.com',
+      'nonbuyer.review@example.com',
     );
     const adminSession = createAdminSessionUser();
 
-    const productId = 'cpu-amd-ryzen-7-9800x3d';
-    const otherProductId = 'cpu-intel-core-i5-14600k';
-
-    // 1) Order still at stage 0 (in progress) -> buyer cannot comment yet
+    // 1) In-progress (stage 0) and cancelled orders do not unlock review eligibility
     const kPending = randomUUID();
     const pendingOrder = await createOrder(
       {
         idempotencyKey: kPending,
-        items: [{ productId, quantity: 1 }],
+        items: [{ productId: NORMAL_SEED_CPU_ID, quantity: 1 }],
         customer: SAMPLE_CUSTOMER,
         paymentMethod: 'cod',
       },
       kPending,
       db,
       undefined,
-      buyerSession.id,
+      buyer1.id,
     );
 
-    // 2) Cancelled order -> excluded from stats & cannot comment
     const kCancelled = randomUUID();
     const cancelledOrder = await createOrder(
       {
         idempotencyKey: kCancelled,
-        items: [{ productId, quantity: 3 }],
+        items: [{ productId: NORMAL_SEED_CPU_ID, quantity: 2 }],
         customer: SAMPLE_CUSTOMER,
         paymentMethod: 'cod',
       },
       kCancelled,
       db,
       undefined,
-      buyerSession.id,
+      buyer1.id,
     );
     await cancelOrder(cancelledOrder.order.orderId, db);
 
-    const beforeDeliveryGuest = await listProductComments(productId, null, db);
-    expect(beforeDeliveryGuest.eligibility).toBe('login_required');
-    expect(beforeDeliveryGuest.items).toEqual([]);
-
-    const beforeDeliveryBuyer = await listProductComments(productId, buyerSession, db);
-    expect(beforeDeliveryBuyer.eligibility).toBe('not_purchased');
-
-    const beforeDeliveryAdmin = await listProductComments(productId, adminSession, db);
-    expect(beforeDeliveryAdmin.eligibility).toBe('eligible');
-
-    await expect(
-      createProductComment(productId, { content: 'Chưa giao hàng' }, buyerSession, db),
-    ).rejects.toMatchObject({ code: 'COMMENT_NOT_ELIGIBLE', status: 403 });
-
-    // Admin can post root comment anytime
-    const adminRoot = await createProductComment(
-      productId,
-      { content: 'Hàng chính hãng Full Box bảo hành 36 tháng.' },
-      adminSession,
-      db,
-    );
-    expect(adminRoot).toMatchObject({
-      isAdmin: true,
-      authorName: 'Quản trị viên',
-      authorAvatarUrl: null,
-      parentId: null,
-      canDelete: true,
+    const guestView = await listProductComments(NORMAL_SEED_CPU_ID, null, db);
+    expect(guestView).toMatchObject({
+      eligibility: 'login_required',
+      canReply: false,
+      averageRating: null,
+      ratingCount: 0,
+      items: [],
     });
 
-    // 3) Advance pendingOrder to delivered (stage 4)
-    for (let s = 0; s < 4; s += 1) {
-      await advanceOrderStage(pendingOrder.order.orderId, s as 0 | 1 | 2 | 3, db);
-    }
-
-    // 4) Create another order staying at stage 1 for otherProductId
-    const kStage1 = randomUUID();
-    const stage1Order = await createOrder(
-      {
-        idempotencyKey: kStage1,
-        items: [{ productId: otherProductId, quantity: 2 }],
-        customer: SAMPLE_CUSTOMER,
-        paymentMethod: 'bank_transfer',
-      },
-      kStage1,
-      db,
-      undefined,
-      otherSession.id,
-    );
-    await advanceOrderStage(stage1Order.order.orderId, 0, db);
-
-    // 5) Old-month delivered order -> excluded from current-month dashboard
-    const kOldMonth = randomUUID();
-    const oldOrder = await createOrder(
-      {
-        idempotencyKey: kOldMonth,
-        items: [{ productId: otherProductId, quantity: 5 }],
-        customer: SAMPLE_CUSTOMER,
-        paymentMethod: 'cod',
-      },
-      kOldMonth,
-      db,
-      undefined,
-      otherSession.id,
-    );
-    for (let s = 0; s < 4; s += 1) {
-      await advanceOrderStage(oldOrder.order.orderId, s as 0 | 1 | 2 | 3, db);
-    }
-    const now = new Date();
-    const twoMonthsAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
-    await db
-      .update(orders)
-      .set({ createdAt: twoMonthsAgo })
-      .where(eq(orders.id, oldOrder.order.orderId));
-
-    const stats = await getAdminMonthlyDashboardStats(db, now);
-    expect(stats.summary.totalOrders).toBe(2);
-    expect(stats.summary.revenueVnd).toBe(pendingOrder.order.totalVnd);
-    expect(stats.summary.pendingOrders).toBe(1);
-    expect(stats.summary.pendingAmountVnd).toBe(stage1Order.order.totalVnd);
-    expect(stats.summary.totalProductsSold).toBe(1);
-    expect(stats.topProducts).toHaveLength(1);
-    expect(stats.topProducts[0]).toMatchObject({
-      productId,
-      soldQuantity: 1,
+    const buyerBeforeDelivery = await listProductComments(NORMAL_SEED_CPU_ID, buyer1, db);
+    expect(buyerBeforeDelivery).toMatchObject({
+      eligibility: 'not_purchased',
+      canReply: false,
     });
 
-    // Delivered buyer can post root comments and replies (including replying to Admin)
-    const afterDelivery = await listProductComments(productId, buyerSession, db);
-    expect(afterDelivery.eligibility).toBe('eligible');
-
-    const buyerRoot = await createProductComment(
-      productId,
-      { content: 'Hiệu năng chơi game rất tốt, mát mẻ.' },
-      buyerSession,
-      db,
-    );
-    expect(buyerRoot).toMatchObject({
-      authorName: 'Nguyễn Minh An',
-      authorAvatarUrl: 'https://example.com/avatar-an.png',
-      isAdmin: false,
-      parentId: null,
+    const adminBeforeReviews = await listProductComments(NORMAL_SEED_CPU_ID, adminSession, db);
+    expect(adminBeforeReviews).toMatchObject({
+      eligibility: 'admin_reply_only',
+      canReply: true,
     });
 
-    // Admin replies to buyer's comment
-    const adminReply = await createProductComment(
-      productId,
-      { content: 'Cảm ơn bạn đã tin tưởng CoreRaster.', parentId: buyerRoot.id },
-      adminSession,
-      db,
-    );
-    expect(adminReply.parentId).toBe(buyerRoot.id);
-    expect(adminReply.isAdmin).toBe(true);
-
-    // Replying to a child reply flattens to root parentId (1-level threading)
-    const buyerFollowup = await createProductComment(
-      productId,
-      { content: 'Shop tư vấn nhiệt tình ạ.', parentId: adminReply.id },
-      buyerSession,
-      db,
-    );
-    expect(buyerFollowup.parentId).toBe(buyerRoot.id);
-
-    // Non-buyer cannot reply
+    // Customer cannot review before delivery
     await expect(
       createProductComment(
-        productId,
-        { content: 'Mình chưa mua hàng', parentId: buyerRoot.id },
-        otherSession,
+        NORMAL_SEED_CPU_ID,
+        { content: 'Chưa giao hàng', rating: 5 },
+        buyer1,
         db,
       ),
     ).rejects.toMatchObject({ code: 'COMMENT_NOT_ELIGIBLE', status: 403 });
 
-    const listedAsBuyer = await listProductComments(productId, buyerSession, db);
-    expect(listedAsBuyer.total).toBe(4);
-    expect(listedAsBuyer.items).toHaveLength(2);
-    const buyerThread = listedAsBuyer.items.find((t) => t.id === buyerRoot.id)!;
-    expect(buyerThread.replies.map((r) => r.id)).toEqual([adminReply.id, buyerFollowup.id]);
-    expect(buyerThread.canDelete).toBe(true);
-    expect(buyerThread.replies[0].canDelete).toBe(false); // customer cannot delete admin reply
-    expect(buyerThread.replies[1].canDelete).toBe(true);
-
-    // Buyer cannot delete admin comment
+    // Admin cannot post root comment without parentId
     await expect(
-      deleteProductComment(productId, adminReply.id, buyerSession, db),
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'Bình luận gốc của admin' },
+        adminSession,
+        db,
+      ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
 
-    // Other customer cannot delete buyer comment
-    await expect(
-      deleteProductComment(productId, buyerRoot.id, otherSession, db),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    // 2) Deliver buyer1's order -> buyer1 becomes eligible
+    for (let s = 0; s < 4; s += 1) {
+      await advanceOrderStage(pendingOrder.order.orderId, s as 0 | 1 | 2 | 3, db);
+    }
 
-    // Buyer deletes root comment -> cascades child replies cleanly
-    await expect(
-      deleteProductComment(productId, buyerRoot.id, buyerSession, db),
-    ).resolves.toEqual({ deleted: true, id: buyerRoot.id });
+    const buyerAfterDelivery = await listProductComments(NORMAL_SEED_CPU_ID, buyer1, db);
+    expect(buyerAfterDelivery).toMatchObject({
+      eligibility: 'eligible',
+      canReply: false,
+    });
 
-    const afterCascade = await listProductComments(productId, adminSession, db);
-    expect(afterCascade.total).toBe(1);
-    expect(afterCascade.items.map((t) => t.id)).toEqual([adminRoot.id]);
+    // Reject missing or non-half-star / out-of-range ratings
+    for (const invalidRating of [undefined, null, 0.5, 5.5, 3.3]) {
+      await expect(
+        createProductComment(
+          NORMAL_SEED_CPU_ID,
+          { content: 'Đánh giá không hợp lệ', rating: invalidRating },
+          buyer1,
+          db,
+        ),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', status: 400 });
+    }
 
-    // Admin deletes own admin root comment
-    await expect(
-      deleteProductComment(productId, adminRoot.id, adminSession, db),
-    ).resolves.toEqual({ deleted: true, id: adminRoot.id });
-
-    // Missing parent or missing comment returns 404
-    await expect(
-      createProductComment(productId, { content: 'Missing parent', parentId: randomUUID() }, adminSession, db),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
-    await expect(
-      createProductComment(productId, { content: 'Missing parent', parentId: randomUUID() }, otherSession, db),
-    ).rejects.toMatchObject({ code: 'COMMENT_NOT_ELIGIBLE', status: 403 });
-    await expect(
-      deleteProductComment(productId, adminRoot.id, adminSession, db),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
-
-    // Reset Sample Data clears product_comments cleanly
-    await createProductComment(
-      productId,
-      { content: 'Bình luận trước khi reset' },
-      buyerSession,
+    // Valid half-star root review succeeds
+    const buyer1Root = await createProductComment(
+      NORMAL_SEED_CPU_ID,
+      { content: 'Hiệu năng chơi game rất tốt, mát mẻ.', rating: 4.5 },
+      buyer1,
       db,
     );
+    expect(buyer1Root).toMatchObject({
+      authorName: 'Nguyễn Minh An',
+      authorAvatarUrl: 'https://example.com/avatar-an.png',
+      isAdmin: false,
+      parentId: null,
+      rating: 4.5,
+      canDelete: true,
+    });
+
+    // Eligibility switches to already_reviewed and duplicate root review is blocked
+    const buyerAfterReview = await listProductComments(NORMAL_SEED_CPU_ID, buyer1, db);
+    expect(buyerAfterReview).toMatchObject({
+      eligibility: 'already_reviewed',
+      canReply: false,
+      averageRating: 4.5,
+      ratingCount: 1,
+    });
+
+    await expect(
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'Đánh giá lần hai', rating: 5 },
+        buyer1,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'COMMENT_ALREADY_EXISTS', status: 409 });
+
+    // 3) Customer replies are blocked (even for delivered buyers)
+    await expect(
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'Khách tự trả lời', parentId: buyer1Root.id },
+        buyer1,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    await expect(
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'Khách khác trả lời', parentId: buyer1Root.id },
+        nonBuyer,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    // 4) Admin replies to customer root review and flattens replies-to-reply to 1 level
+    const adminReply = await createProductComment(
+      NORMAL_SEED_CPU_ID,
+      { content: 'Cảm ơn bạn đã tin tưởng CoreRaster.', parentId: buyer1Root.id },
+      adminSession,
+      db,
+    );
+    expect(adminReply).toMatchObject({
+      parentId: buyer1Root.id,
+      isAdmin: true,
+      authorName: 'Quản trị viên',
+      authorAvatarUrl: null,
+      rating: null,
+      canDelete: true,
+    });
+
+    const adminFollowup = await createProductComment(
+      NORMAL_SEED_CPU_ID,
+      { content: 'Bảo hành chính hãng 36 tháng nhé.', parentId: adminReply.id },
+      adminSession,
+      db,
+    );
+    expect(adminFollowup.parentId).toBe(buyer1Root.id);
+    expect(adminFollowup.isAdmin).toBe(true);
+
+    // Missing parentId target returns 404 for admin, 403 FORBIDDEN for customer
+    await expect(
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'Missing parent', parentId: randomUUID() },
+        adminSession,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    await expect(
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'Customer missing parent', parentId: randomUUID() },
+        nonBuyer,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    // 5) Additional customer reviews -> verify 1-decimal rounding & catalog propagation
+    await createDeliveredOrderForUser(buyer2.id, NORMAL_SEED_CPU_ID, 1, '0912345679');
+    await createDeliveredOrderForUser(buyer3.id, NORMAL_SEED_CPU_ID, 1, '0912345680');
+
+    await createProductComment(
+      NORMAL_SEED_CPU_ID,
+      { content: 'Đóng gói chắc chắn, chạy ổn định.', rating: 4 },
+      buyer2,
+      db,
+    );
+    await createProductComment(
+      NORMAL_SEED_CPU_ID,
+      { content: 'Tạm ổn trong tầm giá.', rating: 3 },
+      buyer3,
+      db,
+    );
+    // (4.5 + 4.0 + 3.0) / 3 = 3.8333... -> rounded 1-decimal = 3.8
+    const listedAsBuyer1 = await listProductComments(NORMAL_SEED_CPU_ID, buyer1, db);
+    expect(listedAsBuyer1).toMatchObject({
+      total: 5,
+      averageRating: 3.8,
+      ratingCount: 3,
+      eligibility: 'already_reviewed',
+      canReply: false,
+    });
+
+    const buyer1Thread = listedAsBuyer1.items.find((t) => t.id === buyer1Root.id)!;
+    expect(buyer1Thread.replies.map((r) => r.id)).toEqual([adminReply.id, adminFollowup.id]);
+    expect(buyer1Thread.canDelete).toBe(true);
+    expect(buyer1Thread.replies[0].canDelete).toBe(false);
+    expect(buyer1Thread.replies[1].canDelete).toBe(false);
+
+    const catalogList = await listProducts({ category: 'cpu' }, db);
+    const catalogCard = catalogList.items.find((item) => item.id === NORMAL_SEED_CPU_ID);
+    expect(catalogCard).toMatchObject({
+      ratingAvg: 3.8,
+      ratingCount: 3,
+    });
+
+    const detail = await getProductDetail(NORMAL_SEED_CPU_ID, db);
+    expect(detail).toMatchObject({
+      ratingAvg: 3.8,
+      ratingCount: 3,
+    });
+
+    // 6) Delete permissions & cascade delete
+    await expect(
+      deleteProductComment(NORMAL_SEED_CPU_ID, adminReply.id, buyer1, db),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    await expect(
+      deleteProductComment(NORMAL_SEED_CPU_ID, buyer1Root.id, nonBuyer, db),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    await expect(
+      deleteProductComment(NORMAL_SEED_CPU_ID, buyer1Root.id, buyer1, db),
+    ).resolves.toEqual({ deleted: true, id: buyer1Root.id });
+
+    await expect(
+      deleteProductComment(NORMAL_SEED_CPU_ID, buyer1Root.id, adminSession, db),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+
+    // Remaining ratings: (4.0 + 3.0) / 2 = 3.5; buyer1 becomes eligible again
+    const afterCascade = await listProductComments(NORMAL_SEED_CPU_ID, buyer1, db);
+    expect(afterCascade).toMatchObject({
+      total: 2,
+      averageRating: 3.5,
+      ratingCount: 2,
+      eligibility: 'eligible',
+    });
+
+    const detailAfterCascade = await getProductDetail(NORMAL_SEED_CPU_ID, db);
+    expect(detailAfterCascade).toMatchObject({
+      ratingAvg: 3.5,
+      ratingCount: 2,
+    });
+
+    // Nonexistent user session throws UNAUTHORIZED cleanly
+    await db.delete(users).where(eq(users.id, buyer1.id));
+    await expect(
+      createProductComment(
+        NORMAL_SEED_CPU_ID,
+        { content: 'User deleted', rating: 5 },
+        buyer1,
+        db,
+      ),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
+  });
+
+  it('supports admin dashboard monthly selector, empty months, and topBuyers ranked by delivered spend', async () => {
+    const highSpender = await createCustomerSession(
+      'top_buyer_high',
+      'Trần Hoàng Nam',
+      'high.buyer@example.com',
+      'https://example.com/avatar-nam.png',
+    );
+    const lowSpender = await createCustomerSession(
+      'top_buyer_low',
+      'Lê Ngọc Mai',
+      'low.buyer@example.com',
+    );
+    const pendingUser = await createCustomerSession(
+      'pending_buyer',
+      'Đặng Quốc Huy',
+      'pending.buyer@example.com',
+    );
+
+    const now = new Date('2026-12-15T05:00:00Z'); // 2026-12-15 12:00 UTC+7 (month 12)
+    const decDate = new Date('2026-12-10T05:00:00Z');
+    const octDate = new Date('2026-10-15T05:00:00Z');
+
+    // Month 12 delivered orders: highSpender buys 2 flagship CPUs, lowSpender buys 1 mid-range CPU
+    const decHighOrder = await createDeliveredOrderForUser(
+      highSpender.id,
+      NORMAL_SEED_CPU_ID,
+      2,
+      '0912345601',
+    );
+    const decLowOrder = await createDeliveredOrderForUser(
+      lowSpender.id,
+      OTHER_SEED_CPU_ID,
+      1,
+      '0912345602',
+    );
+
+    // Month 12 stage-1 pending order (counted in total/pending, excluded from revenue/topBuyers/topProducts)
+    const kPending = randomUUID();
+    const decPendingOrder = await createOrder(
+      {
+        idempotencyKey: kPending,
+        items: [{ productId: OTHER_SEED_CPU_ID, quantity: 3 }],
+        customer: { ...SAMPLE_CUSTOMER, phone: '0912345603' },
+        paymentMethod: 'bank_transfer',
+      },
+      kPending,
+      db,
+      undefined,
+      pendingUser.id,
+    );
+    await advanceOrderStage(decPendingOrder.order.orderId, 0, db);
+
+    // Month 12 cancelled order (excluded from everything)
+    const kCancelled = randomUUID();
+    const decCancelledOrder = await createOrder(
+      {
+        idempotencyKey: kCancelled,
+        items: [{ productId: NORMAL_SEED_CPU_ID, quantity: 4 }],
+        customer: { ...SAMPLE_CUSTOMER, phone: '0912345604' },
+        paymentMethod: 'cod',
+      },
+      kCancelled,
+      db,
+      undefined,
+      pendingUser.id,
+    );
+    await cancelOrder(decCancelledOrder.order.orderId, db);
+
+    // Month 10 delivered order: lowSpender buys 4 mid-range CPUs
+    const octOrder = await createDeliveredOrderForUser(
+      lowSpender.id,
+      OTHER_SEED_CPU_ID,
+      4,
+      '0912345602',
+    );
+
+    await db
+      .update(orders)
+      .set({ createdAt: decDate })
+      .where(
+        sql`${orders.id} IN (${decHighOrder.orderId}, ${decLowOrder.orderId}, ${decPendingOrder.order.orderId}, ${decCancelledOrder.order.orderId})`,
+      );
+    await db.update(orders).set({ createdAt: octDate }).where(eq(orders.id, octOrder.orderId));
+
+    // Default (current month = 12)
+    const decStats = await getAdminMonthlyDashboardStats(db, now);
+    expect(decStats).toMatchObject({
+      month: 12,
+      currentMonth: 12,
+      year: 2026,
+      monthLabel: '12/2026',
+      daysInMonth: 31,
+      summary: {
+        totalOrders: 3,
+        revenueVnd: decHighOrder.totalVnd + decLowOrder.totalVnd,
+        pendingOrders: 1,
+        pendingAmountVnd: decPendingOrder.order.totalVnd,
+        totalProductsSold: 3,
+      },
+    });
+    expect(decStats.topBuyers).toEqual([
+      {
+        buyerKey: `user:${highSpender.id}`,
+        userId: highSpender.id,
+        displayName: 'Trần Hoàng Nam',
+        username: 'top_buyer_high',
+        avatarUrl: 'https://example.com/avatar-nam.png',
+        orderCount: 1,
+        totalItems: 2,
+        totalSpentVnd: decHighOrder.totalVnd,
+      },
+      {
+        buyerKey: `user:${lowSpender.id}`,
+        userId: lowSpender.id,
+        displayName: 'Lê Ngọc Mai',
+        username: 'top_buyer_low',
+        avatarUrl: null,
+        orderCount: 1,
+        totalItems: 1,
+        totalSpentVnd: decLowOrder.totalVnd,
+      },
+    ]);
+    expect(decStats.topProducts[0]).toMatchObject({
+      productId: NORMAL_SEED_CPU_ID,
+      soldQuantity: 2,
+    });
+
+    // Historical month selector (month = 10)
+    const octStats = await getAdminMonthlyDashboardStats(db, now, 10);
+    expect(octStats).toMatchObject({
+      month: 10,
+      currentMonth: 12,
+      year: 2026,
+      monthLabel: '10/2026',
+      daysInMonth: 31,
+      summary: {
+        totalOrders: 1,
+        revenueVnd: octOrder.totalVnd,
+        pendingOrders: 0,
+        pendingAmountVnd: 0,
+        totalProductsSold: 4,
+      },
+    });
+    expect(octStats.topProducts).toHaveLength(1);
+    expect(octStats.topProducts[0]).toMatchObject({
+      productId: OTHER_SEED_CPU_ID,
+      soldQuantity: 4,
+    });
+    expect(octStats.topBuyers).toEqual([
+      {
+        buyerKey: `user:${lowSpender.id}`,
+        userId: lowSpender.id,
+        displayName: 'Lê Ngọc Mai',
+        username: 'top_buyer_low',
+        avatarUrl: null,
+        orderCount: 1,
+        totalItems: 4,
+        totalSpentVnd: octOrder.totalVnd,
+      },
+    ]);
+
+    // Empty month selector (month = 5)
+    const emptyStats = await getAdminMonthlyDashboardStats(db, now, 5);
+    expect(emptyStats).toMatchObject({
+      month: 5,
+      currentMonth: 12,
+      year: 2026,
+      monthLabel: '05/2026',
+      daysInMonth: 31,
+      summary: {
+        totalOrders: 0,
+        revenueVnd: 0,
+        pendingAmountVnd: 0,
+        pendingOrders: 0,
+        totalProductsSold: 0,
+      },
+      topProducts: [],
+      topBuyers: [],
+    });
+    expect(emptyStats.dailyRevenue).toHaveLength(31);
+    expect(emptyStats.dailyRevenue.every((d) => d.revenueVnd === 0 && d.orderCount === 0)).toBe(true);
+  });
+
+  it('resetSampleData clears comments, vouchers, wheel spins, orders and restores 100/10 seed stock', async () => {
+    const buyer = await createCustomerSession(
+      'reset_buyer',
+      'Hoàng Minh Tú',
+      'reset.buyer@example.com',
+    );
+
+    // Create delivered order (decrements normal CPU stock) + order on limited edition GPU (decrements limited stock)
+    await createDeliveredOrderForUser(buyer.id, NORMAL_SEED_CPU_ID, 3, '0912345611');
+    await createDeliveredOrderForUser(buyer.id, LIMITED_EDITION_GPU_ID, 2, '0912345611');
+
+    // Create a product comment
+    await createProductComment(
+      NORMAL_SEED_CPU_ID,
+      { content: 'Bình luận trước khi reset', rating: 5 },
+      buyer,
+      db,
+    );
+
+    // Create a user voucher and wheel spin
+    const [voucher] = await db
+      .insert(userVouchers)
+      .values({
+        code: 'CR-VCH-RESET01',
+        userId: buyer.id,
+        kind: 'order_percent',
+        discountPercent: 10,
+        source: 'wheel',
+        title: 'Giảm 10% toàn đơn',
+      })
+      .returning();
+
+    await db.insert(wheelSpins).values({
+      userId: buyer.id,
+      outcome: 'discount_10',
+      voucherId: voucher.id,
+    });
+
+    expect(await countRows(orders)).toBe(2);
+    expect(await countRows(productComments)).toBe(1);
+    expect(await countRows(userVouchers)).toBe(1);
+    expect(await countRows(wheelSpins)).toBe(1);
+
+    const [normalBefore] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, NORMAL_SEED_CPU_ID));
+    const [limitedBefore] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, LIMITED_EDITION_GPU_ID));
+    expect(normalBefore.stockQuantity).toBe(DEFAULT_PRODUCT_STOCK - 3);
+    expect(limitedBefore.stockQuantity).toBe(LIMITED_EDITION_GPU_STOCK - 2);
+
     await resetSampleData(
       db,
       async () => ({ imagesPurged: 0, warnings: [] }),
       TEST_STORAGE_CONFIG,
     );
-    const postReset = await listProductComments(productId, null, db);
-    expect(postReset.items).toEqual([]);
 
-    // Nonexistent user session throws UNAUTHORIZED cleanly
-    await db.delete(users).where(eq(users.id, buyerSession.id));
-    await expect(
-      createProductComment(productId, { content: 'User deleted' }, buyerSession, db),
-    ).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
+    expect(await countRows(orders)).toBe(0);
+    expect(await countRows(productComments)).toBe(0);
+    expect(await countRows(userVouchers)).toBe(0);
+    expect(await countRows(wheelSpins)).toBe(0);
+
+    const [normalAfter] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, NORMAL_SEED_CPU_ID));
+    const [limitedAfter] = await db
+      .select({ stockQuantity: products.stockQuantity })
+      .from(products)
+      .where(eq(products.id, LIMITED_EDITION_GPU_ID));
+
+    expect(normalAfter.stockQuantity).toBe(DEFAULT_PRODUCT_STOCK);
+    expect(DEFAULT_PRODUCT_STOCK).toBe(100);
+    expect(limitedAfter.stockQuantity).toBe(LIMITED_EDITION_GPU_STOCK);
+    expect(LIMITED_EDITION_GPU_STOCK).toBe(10);
   });
 
   it('counts only retained comments and replies when the latest rows exclude a root', async () => {
-    const productId = 'cpu-amd-ryzen-7-9800x3d';
     const olderDate = new Date('2026-11-26T12:00:00Z');
     const rootDate = new Date('2026-11-26T12:01:00Z');
     const replyDate = new Date('2026-11-26T12:02:00Z');
-    const adminComment = { productId, isAdmin: true };
+
+    const totalRootUsers = PRODUCT_COMMENTS_MAX_ROWS - 1;
+    const passwordHash = await hashPassword('Password!123');
+    const insertedUsers = await db
+      .insert(users)
+      .values(
+        Array.from({ length: totalRootUsers }, (_, index) => ({
+          username: `retention_user_${index + 1}`,
+          passwordHash,
+          email: `retention.${index + 1}@example.com`,
+          emailVerifiedAt: olderDate,
+          displayName: `Người dùng ${index + 1}`,
+        })),
+      )
+      .returning({ id: users.id });
+
     const [olderRoot, retainedRoot] = await db
       .insert(productComments)
       .values([
-        { ...adminComment, content: 'Older root', createdAt: olderDate },
-        { ...adminComment, content: 'Retained root', createdAt: rootDate },
+        {
+          productId: NORMAL_SEED_CPU_ID,
+          userId: insertedUsers[0].id,
+          isAdmin: false,
+          rating: 4.5,
+          content: 'Older root',
+          createdAt: olderDate,
+        },
+        {
+          productId: NORMAL_SEED_CPU_ID,
+          userId: insertedUsers[1].id,
+          isAdmin: false,
+          rating: 5,
+          content: 'Retained root',
+          createdAt: rootDate,
+        },
       ])
       .returning();
+
     const [orphanReply, retainedReply] = await db
       .insert(productComments)
       .values([
-        { ...adminComment, content: 'Orphan reply', parentId: olderRoot.id, createdAt: replyDate },
-        { ...adminComment, content: 'Retained reply', parentId: retainedRoot.id, createdAt: replyDate },
+        {
+          productId: NORMAL_SEED_CPU_ID,
+          userId: null,
+          isAdmin: true,
+          parentId: olderRoot.id,
+          rating: null,
+          content: 'Orphan reply',
+          createdAt: replyDate,
+        },
+        {
+          productId: NORMAL_SEED_CPU_ID,
+          userId: null,
+          isAdmin: true,
+          parentId: retainedRoot.id,
+          rating: null,
+          content: 'Retained reply',
+          createdAt: replyDate,
+        },
       ])
       .returning();
+
     await db.insert(productComments).values(
-      Array.from({ length: PRODUCT_COMMENTS_MAX_ROWS - 3 }, (_, index) => ({
-        ...adminComment,
+      insertedUsers.slice(2).map((user, index) => ({
+        productId: NORMAL_SEED_CPU_ID,
+        userId: user.id,
+        isAdmin: false,
+        rating: 4,
         content: `Root ${index + 1}`,
         createdAt: rootDate,
       })),
     );
 
-    const { items, total } = await listProductComments(productId, null, db);
-    const commentIds = items.flatMap((thread) => [thread.id, ...thread.replies.map((reply) => reply.id)]);
+    const { items, total } = await listProductComments(NORMAL_SEED_CPU_ID, null, db);
+    const commentIds = items.flatMap((thread) => [
+      thread.id,
+      ...thread.replies.map((reply) => reply.id),
+    ]);
     expect(commentIds).toContain(retainedReply.id);
     expect(commentIds).not.toContain(orphanReply.id);
     expect(total).toBe(PRODUCT_COMMENTS_MAX_ROWS - 1);

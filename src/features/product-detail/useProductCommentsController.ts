@@ -20,6 +20,7 @@ export function useProductCommentsController(productId: string, enabled = true) 
   const { state: authState, actions: authActions } = useAuthSession();
 
   const [content, setContent] = useState('');
+  const [rating, setRating] = useState<number>(5);
   const [formError, setFormError] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<ReplyingToState | null>(null);
   const [replyContent, setReplyContent] = useState('');
@@ -41,7 +42,7 @@ export function useProductCommentsController(productId: string, enabled = true) 
   });
 
   const createMutation = useMutation({
-    mutationFn: (payload: { content: string; parentId?: string | null }) =>
+    mutationFn: (payload: { content: string; parentId?: string | null; rating?: number | null }) =>
       apiFetch<ProductCommentItem>(`/api/products/${encodeURIComponent(productId)}/comments`, {
         method: 'POST',
         json: payload,
@@ -54,10 +55,14 @@ export function useProductCommentsController(productId: string, enabled = true) 
         showToast(VI_MESSAGES.catalog.comments.replySuccessToast, 'success');
       } else {
         setContent('');
+        setRating(5);
         setFormError(null);
         showToast(VI_MESSAGES.catalog.comments.createSuccessToast, 'success');
       }
-      await queryClient.invalidateQueries({ queryKey: ['products', 'comments', productId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['products', 'comments', productId] }),
+        queryClient.invalidateQueries({ queryKey: ['products'] }),
+      ]);
     },
     onError: (err, vars) => {
       const msg = extractApiErrorMessage(err) ?? VI_MESSAGES.common.unexpectedError;
@@ -84,7 +89,10 @@ export function useProductCommentsController(productId: string, enabled = true) 
         setReplyError(null);
       }
       showToast(VI_MESSAGES.catalog.comments.deleteSuccessToast, 'success');
-      await queryClient.invalidateQueries({ queryKey: ['products', 'comments', productId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['products', 'comments', productId] }),
+        queryClient.invalidateQueries({ queryKey: ['products'] }),
+      ]);
     },
     onError: (err) => {
       setPendingDeleteId(null);
@@ -94,15 +102,24 @@ export function useProductCommentsController(productId: string, enabled = true) 
 
   async function submitEntry(text: string, parentId?: string) {
     const setError = parentId ? setReplyError : setFormError;
-    const parsed = createProductCommentSchema.safeParse({ content: text, parentId });
+    const rawPayload = parentId ? { content: text, parentId } : { content: text, rating };
+    const parsed = createProductCommentSchema.safeParse(rawPayload);
     if (!parsed.success) {
-      const { commentLengthError, replyLengthError } = VI_MESSAGES.catalog.comments;
-      setError(parentId ? replyLengthError : commentLengthError);
+      const hasRatingIssue = parsed.error.issues.some((issue) => issue.path.includes('rating'));
+      const { commentLengthError, replyLengthError, ratingRequiredError } =
+        VI_MESSAGES.catalog.comments;
+      setError(
+        parentId ? replyLengthError : hasRatingIssue ? ratingRequiredError : commentLengthError,
+      );
       return;
     }
     setError(null);
     try {
-      await createMutation.mutateAsync(parsed.data);
+      await createMutation.mutateAsync(
+        parentId
+          ? { content: parsed.data.content, parentId: parsed.data.parentId }
+          : { content: parsed.data.content, rating: parsed.data.rating },
+      );
     } catch {
       // Error handled via createMutation.onError.
     }
@@ -115,10 +132,14 @@ export function useProductCommentsController(productId: string, enabled = true) 
     state: {
       items: commentsQuery.data?.items ?? [],
       total: commentsQuery.data?.total ?? 0,
+      averageRating: commentsQuery.data?.averageRating ?? null,
+      ratingCount: commentsQuery.data?.ratingCount ?? 0,
       eligibility: commentsQuery.data?.eligibility ?? 'login_required',
+      canReply: commentsQuery.data?.canReply ?? false,
       isLoading: authState.isLoading || commentsQuery.isLoading,
       errorMessage: commentsQuery.error?.message ?? null,
       content,
+      rating,
       formError,
       isSubmitting: isSubmittingRoot,
       replyingTo,
@@ -131,6 +152,10 @@ export function useProductCommentsController(productId: string, enabled = true) 
     actions: {
       onChangeContent: (value: string) => {
         setContent(value);
+        setFormError(null);
+      },
+      onChangeRating: (value: number) => {
+        setRating(value);
         setFormError(null);
       },
       onSubmit: () => submitEntry(content),

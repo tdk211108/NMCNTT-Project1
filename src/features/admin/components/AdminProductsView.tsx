@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Card } from '@/components/ui/Card';
+import { Badge, Card } from '@/components/ui/Card';
 import { CatalogPagination } from '@/components/ui/CatalogPagination';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
@@ -10,7 +10,8 @@ import { PriceInput } from '@/components/ui/PriceInput';
 import { ProductImage } from '@/components/ui/ProductImage';
 import { Select } from '@/components/ui/Select';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
-import { formatVnd } from '@/lib/format';
+import { formatNumberVi, formatVnd } from '@/lib/format';
+import { MAX_PRODUCT_STOCK } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { CpuVendor } from '@/shared/types';
@@ -72,7 +73,7 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
               ({state.form.category.toUpperCase()})
             </h2>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Input
                 label="Tên sản phẩm"
                 required
@@ -84,6 +85,16 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
                 required
                 value={state.form.priceVnd}
                 onValueChange={(value) => actions.onUpdateFormField('priceVnd', value)}
+              />
+              <Input
+                type="number"
+                label={VI_MESSAGES.admin.productStockFieldLabel}
+                required
+                min={0}
+                max={MAX_PRODUCT_STOCK}
+                data-testid={TEST_IDS.admin.productStockInput}
+                value={state.form.stockQuantity}
+                onChange={(e) => actions.onUpdateFormField('stockQuantity', e.target.value)}
               />
             </div>
 
@@ -395,6 +406,9 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
                   <th className="px-3 py-2.5 font-semibold text-ink-muted">ID</th>
                   <th className="px-3 py-2.5 font-semibold text-ink-muted">Tên</th>
                   <th className="px-3 py-2.5 font-semibold text-ink-muted">Giá</th>
+                  <th className="px-3 py-2.5 font-semibold text-ink-muted">
+                    {VI_MESSAGES.admin.productStockLabel}
+                  </th>
                   <th className="px-3 py-2.5 font-semibold text-ink-muted">Thông số chính</th>
                   <th className="px-3 py-2.5 font-semibold text-ink-muted">Thao tác</th>
                 </tr>
@@ -409,6 +423,48 @@ export function AdminProductsView({ state, actions }: AdminProductsViewProps) {
                     <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{item.id}</td>
                     <td className="px-3 py-2.5 font-medium text-ink">{item.name}</td>
                     <td className="px-3 py-2.5 text-primary">{formatVnd(item.priceVnd)}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          cyber={false}
+                          variant="outline"
+                          aria-label={`Giảm tồn kho ${item.name}`}
+                          disabled={
+                            item.stockQuantity <= 0 || state.isAdjustingStockId === item.id
+                          }
+                          data-testid={TEST_IDS.admin.productStockDec(item.id)}
+                          onClick={() => actions.onAdjustStock(item.id, -1)}
+                        >
+                          -
+                        </Button>
+                        <span
+                          data-testid={TEST_IDS.admin.productStockValue(item.id)}
+                          className="inline-flex min-w-10 items-center justify-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-ink"
+                        >
+                          <span>{formatNumberVi(item.stockQuantity)}</span>
+                          {item.stockQuantity === 0 ? (
+                            <Badge variant="danger">{VI_MESSAGES.common.outOfStock}</Badge>
+                          ) : null}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          cyber={false}
+                          variant="outline"
+                          aria-label={`Tăng tồn kho ${item.name}`}
+                          disabled={
+                            item.stockQuantity >= MAX_PRODUCT_STOCK ||
+                            state.isAdjustingStockId === item.id
+                          }
+                          data-testid={TEST_IDS.admin.productStockInc(item.id)}
+                          onClick={() => actions.onAdjustStock(item.id, 1)}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    </td>
                     <td className="px-3 py-2.5 text-xs text-ink-muted">
                       {item.category === 'cpu'
                         ? `${item.vendor.toUpperCase()} | ${item.socket} | ${item.coresTotal}C/${item.threadsTotal}T`

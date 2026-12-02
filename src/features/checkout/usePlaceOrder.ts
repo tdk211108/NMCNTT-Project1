@@ -36,6 +36,35 @@ export function handleUnavailableProductsError(
   router.replace('/cart');
 }
 
+/** Notifies about out-of-stock cart lines and redirects to `/cart` so the buyer can adjust quantities. */
+export function handleOutOfStockError(
+  error: ApiClientError,
+  router: RouterLike,
+  onBeforeRedirect?: () => void,
+) {
+  const items = error.details?.items as
+    | Array<{ productId: string; name: string; stockQuantity?: number }>
+    | undefined;
+  if (items?.length) {
+    for (const entry of items) {
+      if (typeof entry.stockQuantity === 'number') {
+        showToast(
+          `${entry.name}: ${VI_MESSAGES.cart.stockExceededWarning(entry.stockQuantity)}`,
+          'error',
+        );
+      } else {
+        showToast(error.message, 'error');
+        break;
+      }
+    }
+  } else {
+    showToast(error.message, 'error');
+  }
+  clearCheckoutAttempt();
+  onBeforeRedirect?.();
+  router.replace('/cart');
+}
+
 export interface UsePlaceOrderOptions {
   onBeforeRedirect?: () => void;
   onOrderPlaced: (order: OrderWithToken) => void;
@@ -61,11 +90,17 @@ export function usePlaceOrder({ onBeforeRedirect, onOrderPlaced }: UsePlaceOrder
       clearCart();
       clearCheckoutAttempt();
       invalidateOrderLists(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ['vouchers'] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
       onOrderPlaced(res);
     },
     onError: (err) => {
       if (err instanceof ApiClientError && err.code === 'PRODUCT_UNAVAILABLE') {
         handleUnavailableProductsError(err, router, onBeforeRedirect);
+        return;
+      }
+      if (err instanceof ApiClientError && err.code === 'OUT_OF_STOCK') {
+        handleOutOfStockError(err, router, onBeforeRedirect);
         return;
       }
       showToast(

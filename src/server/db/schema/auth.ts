@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import {
   check,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -31,6 +32,8 @@ export const users = pgTable(
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     displayName: text('display_name').notNull(),
     avatarUrl: text('avatar_url'),
+    spinCredits: integer('spin_credits').notNull().default(0),
+    firstLoginSpinsGrantedAt: timestamp('first_login_spins_granted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -48,6 +51,7 @@ export const users = pgTable(
       'users_email_lowercase_chk',
       sql`${t.email} IS NULL OR ${t.email} = lower(${t.email})`,
     ),
+    check('users_spin_credits_nonneg_chk', sql`${t.spinCredits} >= 0`),
     uniqueIndex('users_email_uq')
       .on(t.email)
       .where(sql`${t.email} IS NOT NULL`),

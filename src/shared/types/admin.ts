@@ -5,6 +5,7 @@ export interface AdminCpuListItem {
   category: 'cpu';
   name: string;
   priceVnd: number;
+  stockQuantity: number;
   imageUrl: string | null;
   imageStoragePath: string | null;
   isSeed: boolean;
@@ -48,6 +49,7 @@ export interface AdminGpuVariantListItem {
   category: 'gpu';
   name: string;
   priceVnd: number;
+  stockQuantity: number;
   imageUrl: string | null;
   imageStoragePath: string | null;
   isSeed: boolean;
@@ -162,8 +164,20 @@ export interface AdminTopProductRow {
   revenueVnd: number;
 }
 
+export interface AdminTopBuyerRow {
+  buyerKey: string;
+  userId: string | null;
+  displayName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  orderCount: number;
+  totalItems: number;
+  totalSpentVnd: number;
+}
+
 export interface AdminDashboardStatsResponse {
   month: number;
+  currentMonth: number;
   year: number;
   monthLabel: string;
   daysInMonth: number;
@@ -171,4 +185,5 @@ export interface AdminDashboardStatsResponse {
   dailyRevenue: AdminDailyRevenuePoint[];
   statusBreakdown: AdminOrderStatusRow[];
   topProducts: AdminTopProductRow[];
+  topBuyers: AdminTopBuyerRow[];
 }

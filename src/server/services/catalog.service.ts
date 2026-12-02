@@ -33,6 +33,7 @@ import {
   formatViNumber,
   resolveSingleGpuCoresLabel,
 } from '../domain/format';
+import { resolveStockStatus } from '../domain/inventory';
 import { AppError } from '../http/errors';
 
 export function escapeIlikePattern(value: string): string {
@@ -199,6 +200,9 @@ async function queryCpuCardRows(
       id: storefrontProductsV.id,
       name: storefrontProductsV.name,
       priceVnd: storefrontProductsV.priceVnd,
+      stockQuantity: storefrontProductsV.stockQuantity,
+      ratingAvg: storefrontProductsV.ratingAvg,
+      ratingCount: storefrontProductsV.ratingCount,
       imageUrl: storefrontProductsV.imageUrl,
       vendor: storefrontProductsV.vendor,
       passmarkRaw: storefrontProductsV.passmarkRaw,
@@ -221,6 +225,10 @@ async function queryCpuCardRows(
     category: 'cpu' as const,
     name: row.name,
     priceVnd: row.priceVnd,
+    stockQuantity: row.stockQuantity,
+    stockStatus: resolveStockStatus(row.stockQuantity),
+    ratingAvg: row.ratingAvg !== null && row.ratingAvg !== undefined ? Number(row.ratingAvg) : null,
+    ratingCount: row.ratingCount ?? 0,
     imageUrl: row.imageUrl,
     vendor: row.vendor as CpuVendor,
     aibBrand: null,
@@ -245,6 +253,9 @@ async function queryGpuCardRows(
       id: storefrontProductsV.id,
       name: storefrontProductsV.name,
       priceVnd: storefrontProductsV.priceVnd,
+      stockQuantity: storefrontProductsV.stockQuantity,
+      ratingAvg: storefrontProductsV.ratingAvg,
+      ratingCount: storefrontProductsV.ratingCount,
       imageUrl: storefrontProductsV.imageUrl,
       vendor: storefrontProductsV.vendor,
       aibBrand: storefrontProductsV.aibBrand,
@@ -266,6 +277,10 @@ async function queryGpuCardRows(
     category: 'gpu' as const,
     name: row.name,
     priceVnd: row.priceVnd,
+    stockQuantity: row.stockQuantity,
+    stockStatus: resolveStockStatus(row.stockQuantity),
+    ratingAvg: row.ratingAvg !== null && row.ratingAvg !== undefined ? Number(row.ratingAvg) : null,
+    ratingCount: row.ratingCount ?? 0,
     imageUrl: row.imageUrl,
     vendor: row.vendor as GpuVendor,
     aibBrand: row.aibBrand,
@@ -525,11 +540,17 @@ export async function getProductDetail(
       category: 'cpu',
       name: viewRow.name,
       priceVnd: viewRow.priceVnd,
+      stockQuantity: viewRow.stockQuantity,
+      stockStatus: resolveStockStatus(viewRow.stockQuantity),
+      ratingAvg:
+        viewRow.ratingAvg !== null && viewRow.ratingAvg !== undefined
+          ? Number(viewRow.ratingAvg)
+          : null,
+      ratingCount: viewRow.ratingCount ?? 0,
       imageUrl: viewRow.imageUrl,
       vendor: cpu.vendor,
       aibBrand: null,
       isLimitedEdition: false,
-      stockStatus: 'in_stock',
       warrantyMonths: WARRANTY_MONTHS,
       packaging: PACKAGING_DEFAULT,
       score: {
@@ -614,11 +635,17 @@ export async function getProductDetail(
     category: 'gpu',
     name: viewRow.name,
     priceVnd: viewRow.priceVnd,
+    stockQuantity: viewRow.stockQuantity,
+    stockStatus: resolveStockStatus(viewRow.stockQuantity),
+    ratingAvg:
+      viewRow.ratingAvg !== null && viewRow.ratingAvg !== undefined
+        ? Number(viewRow.ratingAvg)
+        : null,
+    ratingCount: viewRow.ratingCount ?? 0,
     imageUrl: viewRow.imageUrl,
     vendor: series.vendor,
     aibBrand: variant.aibBrand,
     isLimitedEdition: variant.isLimitedEdition,
-    stockStatus: 'in_stock',
     warrantyMonths: WARRANTY_MONTHS,
     packaging: PACKAGING_DEFAULT,
     score: {

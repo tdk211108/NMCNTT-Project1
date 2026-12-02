@@ -4,6 +4,8 @@ import {
   COMBO_MIN_BUDGET_VND,
   COMMENT_MAX_LEN,
   COMMENT_MIN_LEN,
+  COMMENT_RATING_MAX,
+  COMMENT_RATING_MIN,
   MAX_PRICE_VND,
   PRODUCT_ID_MAX_LEN,
   PRODUCT_ID_REGEX,
@@ -153,6 +155,13 @@ export const upgradeQuerySchema = z
 export const createProductCommentSchema = z.object({
   content: z.string().trim().min(COMMENT_MIN_LEN).max(COMMENT_MAX_LEN),
   parentId: z.uuid().nullable().optional(),
+  rating: z
+    .number()
+    .min(COMMENT_RATING_MIN)
+    .max(COMMENT_RATING_MAX)
+    .refine((v) => Number.isInteger(v * 2), 'Invalid half-star rating')
+    .nullable()
+    .optional(),
 });
 
 export const commentIdSchema = z.uuid();

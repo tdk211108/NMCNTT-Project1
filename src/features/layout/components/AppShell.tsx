@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ToastContainer } from '@/components/ui/Toast';
 import { AuthModal } from '@/features/auth/components/AuthModal';
+import { VoucherGiftNotificationModal } from '@/features/voucher/components/VoucherGiftNotificationModal';
 import { DemoNoticeModal } from './DemoNoticeModal';
 import { Footer } from './Footer';
 import { Header } from './Header';
@@ -30,6 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <ZaloButton />
         <ToastContainer />
         <AuthModal />
+        <VoucherGiftNotificationModal />
         <DemoNoticeModal />
       </div>
     </PreloaderProvider>

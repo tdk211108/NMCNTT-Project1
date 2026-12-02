@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { COMMENT_RATING_MAX, COMMENT_RATING_MIN } from '@/shared/constants';
 import type {
   ProductCommentEligibility,
   ProductCommentItem,
@@ -8,20 +9,58 @@ import type {
 } from '@/shared/types';
 
 /**
- * Determines whether the current session may post or reply to comments on a product.
- * Admins and logged-in customers with a delivered non-cancelled purchase qualify.
+ * Validates that a rating is a finite half-star increment within [COMMENT_RATING_MIN, COMMENT_RATING_MAX].
+ */
+export function isValidHalfStarRating(value: number): boolean {
+  return (
+    Number.isFinite(value) &&
+    value >= COMMENT_RATING_MIN &&
+    value <= COMMENT_RATING_MAX &&
+    Number.isInteger(value * 2)
+  );
+}
+
+/**
+ * Computes the 1-decimal arithmetic average of ratings, or null when no ratings exist.
+ */
+export function computeAverageRating(ratings: readonly number[]): number | null {
+  if (ratings.length === 0) {
+    return null;
+  }
+  const sum = ratings.reduce((acc, rating) => acc + rating, 0);
+  return Math.round((sum / ratings.length) * 10) / 10;
+}
+
+/**
+ * Only authenticated admin accounts may post replies to customer product reviews.
+ */
+export function canReplyToComment(session: SessionUser | null): boolean {
+  return session?.role === 'admin';
+}
+
+/**
+ * Determines whether the current session may post a new root review on a product.
+ * Customers qualify once per product after a delivered non-cancelled purchase;
+ * admins only reply to existing reviews.
  */
 export function resolveCommentEligibility(
   session: SessionUser | null,
   hasDeliveredPurchase: boolean,
+  hasAlreadyReviewed: boolean,
 ): ProductCommentEligibility {
   if (!session) {
     return 'login_required';
   }
-  if (session.role === 'admin' || hasDeliveredPurchase) {
-    return 'eligible';
+  if (session.role === 'admin') {
+    return 'admin_reply_only';
   }
-  return 'not_purchased';
+  if (!hasDeliveredPurchase) {
+    return 'not_purchased';
+  }
+  if (hasAlreadyReviewed) {
+    return 'already_reviewed';
+  }
+  return 'eligible';
 }
 
 /**

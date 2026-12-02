@@ -1,4 +1,4 @@
-import { Scale } from 'lucide-react';
+import { Scale, Star } from 'lucide-react';
 import Link from 'next/link';
 import { AnimatedCartButton } from '@/components/ui/AnimatedCartButton';
 import { Badge, Card, vendorBadgeVariant } from '@/components/ui/Card';
@@ -56,6 +56,7 @@ export function ProductCard({
   onCompare,
 }: ProductCardProps) {
   const styles = CARD_VARIANT_STYLES[variant];
+  const isOutOfStock = product.stockStatus === 'out_of_stock' || product.stockQuantity <= 0;
 
   return (
     <Card
@@ -66,13 +67,23 @@ export function ProductCard({
         <div className="flex flex-row items-start gap-3 sm:flex-col sm:items-stretch sm:gap-2">
           <Link
             href={`/products/${product.id}`}
-            className={`group/card-img block overflow-hidden rounded-control border-2 border-border-strong bg-white ${styles.media}`}
+            className={`group/card-img relative block overflow-hidden rounded-control border-2 border-border-strong bg-white ${styles.media}`}
           >
             <ProductImage
               src={product.imageUrl}
               alt={product.name}
               className="product-card-zoom-img h-full w-full object-contain"
             />
+            {product.ratingAvg !== null && product.ratingAvg !== undefined ? (
+              <span
+                data-testid={TEST_IDS.listing.productCardRating(product.id)}
+                aria-label={VI_MESSAGES.catalog.comments.ratingValueLabel(product.ratingAvg)}
+                className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 rounded-control border border-border-strong bg-surface/95 px-1.5 py-0.5 font-mono text-[11px] leading-none font-bold tabular-nums text-ink shadow-xs"
+              >
+                <Star className="h-3 w-3 fill-warning text-warning" aria-hidden="true" />
+                <span>{product.ratingAvg.toFixed(1)}</span>
+              </span>
+            ) : null}
           </Link>
 
           <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:gap-2">
@@ -83,6 +94,14 @@ export function ProductCard({
               {product.aibBrand ? <Badge variant="aib">{product.aibBrand}</Badge> : null}
               {product.isLimitedEdition ? (
                 <Badge variant="warning">{VI_MESSAGES.catalog.limitedEditionBadge}</Badge>
+              ) : null}
+              {isOutOfStock ? (
+                <Badge
+                  variant="danger"
+                  data-testid={TEST_IDS.listing.productCardOutOfStock(product.id)}
+                >
+                  {VI_MESSAGES.common.outOfStock}
+                </Badge>
               ) : null}
             </div>
 
@@ -113,16 +132,18 @@ export function ProductCard({
         <Button
           variant="primary"
           size="sm"
+          disabled={isOutOfStock}
           className="min-h-11 w-full"
           data-testid={TEST_IDS.listing.productCardBuyNow(product.id)}
           onClick={() => onBuyNow(product)}
         >
-          {VI_MESSAGES.catalog.buyNow}
+          {isOutOfStock ? VI_MESSAGES.common.outOfStock : VI_MESSAGES.catalog.buyNow}
         </Button>
         <AnimatedCartButton
           ariaLabel={VI_MESSAGES.catalog.addToCartAria(product.name)}
-          title={VI_MESSAGES.catalog.addToCart}
+          title={isOutOfStock ? VI_MESSAGES.common.outOfStock : VI_MESSAGES.catalog.addToCart}
           size="card"
+          disabled={isOutOfStock}
           testId={TEST_IDS.listing.productCardAddToCart(product.id)}
           onAdd={() => onAddToCart(product)}
         />

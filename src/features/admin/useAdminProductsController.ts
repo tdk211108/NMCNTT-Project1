@@ -5,7 +5,11 @@ import { useState } from 'react';
 import { showToast } from '@/components/ui/toast-store';
 import { apiFetch, apiUpload } from '@/lib/api-client';
 import { formatCommaNumberInput, parsePriceInputDigits } from '@/lib/format';
-import { ADMIN_PRODUCTS_PAGE_SIZE } from '@/shared/constants';
+import {
+  ADMIN_PRODUCTS_PAGE_SIZE,
+  DEFAULT_PRODUCT_STOCK,
+  LIMITED_EDITION_GPU_STOCK,
+} from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import type { ImageRef } from '@/shared/schemas/admin';
 import type {
@@ -26,6 +30,7 @@ export interface ProductFormState {
   category: Category;
   name: string;
   priceVnd: string;
+  stockQuantity: string;
   imageMode: 'none' | 'url' | 'upload';
   imageUrl: string;
   uploadedStoragePath: string;
@@ -65,6 +70,7 @@ function createEmptyProductForm(category: Category, defaultSeriesId = ''): Produ
     category,
     name: '',
     priceVnd: '',
+    stockQuantity: String(DEFAULT_PRODUCT_STOCK),
     imageMode: 'none',
     imageUrl: '',
     uploadedStoragePath: '',
@@ -111,6 +117,7 @@ function formFromItem(item: AdminProductListItem): ProductFormState {
     editingId: item.id,
     name: item.name,
     priceVnd: formatCommaNumberInput(item.priceVnd),
+    stockQuantity: String(item.stockQuantity),
     imageMode,
     imageUrl: !isUploaded && item.imageUrl ? item.imageUrl : '',
     uploadedStoragePath: isUploaded && item.imageStoragePath ? item.imageStoragePath : '',
@@ -166,10 +173,12 @@ function buildImageRef(form: ProductFormState): ImageRef {
 
 function buildProductPayload(form: ProductFormState): Record<string, unknown> {
   const image = buildImageRef(form);
+  const stockQuantity = form.stockQuantity.trim() === '' ? NaN : Number(form.stockQuantity);
   if (form.category === 'cpu') {
     const payload = {
       name: form.name,
       priceVnd: parsePriceInputDigits(form.priceVnd) ?? 0,
+      stockQuantity,
       image,
       vendor: form.vendor,
       architecture: form.architecture,
@@ -198,6 +207,7 @@ function buildProductPayload(form: ProductFormState): Record<string, unknown> {
     aibBrand: form.aibBrand,
     isLimitedEdition: form.isLimitedEdition,
     priceVnd: parsePriceInputDigits(form.priceVnd) ?? 0,
+    stockQuantity,
     image,
     lengthMm: Number(form.lengthMm),
     slotThickness: Number(form.slotThickness),
@@ -212,6 +222,7 @@ export function useAdminProductsController() {
   const [category, setCategory] = useState<Category>('cpu');
   const [page, setPage] = useState(1);
   const [form, setForm] = useState<ProductFormState | null>(null);
+  const [stockEditedManually, setStockEditedManually] = useState(false);
 
   const productsQuery = useQuery({
     queryKey: ['admin', 'products', category, page, ADMIN_PRODUCTS_PAGE_SIZE],
@@ -265,8 +276,22 @@ export function useAdminProductsController() {
     },
     onSuccess: async () => {
       setForm(null);
+      setStockEditedManually(false);
       await invalidateAdminCatalogCaches(queryClient);
       showToast(VI_MESSAGES.admin.saveSuccessToast, 'success');
+    },
+    onError: (err) => handleAdminApiError(err, queryClient),
+  });
+
+  const adjustStockMutation = useMutation({
+    mutationFn: ({ id, stockDelta }: { id: string; stockDelta: number }) =>
+      apiFetch<AdminProductListItem>(`/api/admin/products/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        json: { stockDelta },
+      }),
+    onSuccess: async () => {
+      await invalidateAdminCatalogCaches(queryClient);
+      showToast(VI_MESSAGES.admin.productStockUpdatedToast, 'success');
     },
     onError: (err) => handleAdminApiError(err, queryClient),
   });
@@ -312,39 +337,71 @@ export function useAdminProductsController() {
       isUploading: uploadMutation.isPending,
       isSaving: saveMutation.isPending,
       isDeleting: deleteMutation.isPending,
+      isAdjustingStockId: adjustStockMutation.isPending
+        ? adjustStockMutation.variables?.id ?? null
+        : null,
     },
     actions: {
       onChangeCategory: (nextCat: Category) => {
         setCategory(nextCat);
         setPage(1);
         setForm(null);
+        setStockEditedManually(false);
       },
       onChangePage: (nextPage: number) => setPage(nextPage),
-      onStartCreate: () =>
-        setForm(createEmptyProductForm(category, retailSeries[0]?.id ?? '')),
-      onStartEdit: (item: AdminProductListItem) => setForm(formFromItem(item)),
-      onCancelForm: () => setForm(null),
+      onStartCreate: () => {
+        setStockEditedManually(false);
+        setForm(createEmptyProductForm(category, retailSeries[0]?.id ?? ''));
+      },
+      onStartEdit: (item: AdminProductListItem) => {
+        setStockEditedManually(false);
+        setForm(formFromItem(item));
+      },
+      onCancelForm: () => {
+        setStockEditedManually(false);
+        setForm(null);
+      },
       onUpdateFormField: <K extends keyof ProductFormState>(
         key: K,
         value: ProductFormState[K],
-      ) =>
-        setForm((prev) =>
-          prev
-            ? {
-                ...prev,
-                [key]:
-                  key === 'priceVnd' && typeof value === 'string'
-                    ? formatCommaNumberInput(value)
-                    : value,
-              }
-            : prev,
-        ),
+      ) => {
+        if (key === 'stockQuantity') {
+          setStockEditedManually(true);
+        }
+        setForm((prev) => {
+          if (!prev) return prev;
+          const nextValue =
+            key === 'priceVnd' && typeof value === 'string'
+              ? formatCommaNumberInput(value)
+              : value;
+          if (
+            key === 'isLimitedEdition' &&
+            typeof value === 'boolean' &&
+            prev.mode === 'create' &&
+            !stockEditedManually
+          ) {
+            return {
+              ...prev,
+              isLimitedEdition: value,
+              stockQuantity: String(
+                value ? LIMITED_EDITION_GPU_STOCK : DEFAULT_PRODUCT_STOCK,
+              ),
+            };
+          }
+          return {
+            ...prev,
+            [key]: nextValue,
+          };
+        });
+      },
       onUploadFile: (file: File) => uploadMutation.mutate(file),
       onSave: () => {
         if (!form || saveMutation.isPending) return;
         saveMutation.mutate(form);
       },
       onDelete: (id: string) => deleteMutation.mutateAsync(id),
+      onAdjustStock: (id: string, delta: number) =>
+        adjustStockMutation.mutate({ id, stockDelta: delta }),
     },
   };
 }

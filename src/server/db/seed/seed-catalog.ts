@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { SEED_IMAGE_PREFIX } from '@/shared/constants';
+import {
+  DEFAULT_PRODUCT_STOCK,
+  LIMITED_EDITION_GPU_STOCK,
+  SEED_IMAGE_PREFIX,
+} from '@/shared/constants';
 import { buildPublicObjectUrl, resolvePublicStorageConfig } from '../../storage/supabase-storage';
 import type { DbExecutor } from '../client';
 import { cpuSpecs, gpuSeries, gpuVariants, legacyCpus, products } from '../schema';
@@ -26,7 +30,7 @@ export interface SeedCatalogResult {
 }
 
 export const TRUNCATE_SAMPLE_TABLES_SQL =
-  'TRUNCATE TABLE product_comments, order_status_events, order_items, orders, gpu_variants, cpu_specs, products, gpu_series, legacy_cpus, auth_failures, email_otps CASCADE';
+  'TRUNCATE TABLE wheel_spins, user_vouchers, product_comments, order_status_events, order_items, orders, gpu_variants, cpu_specs, products, gpu_series, legacy_cpus, auth_failures, email_otps CASCADE';
 
 export function buildSeedImageUrl(
   imageFile: string,
@@ -77,6 +81,7 @@ export function buildProductSeedRows(storage: SeedStorageConfig) {
       category: 'cpu' as const,
       name: c.name,
       priceVnd: c.priceVnd,
+      stockQuantity: DEFAULT_PRODUCT_STOCK,
       imageUrl: buildSeedImageUrl(c.imageFile, storage),
       imageStoragePath: `${SEED_IMAGE_PREFIX}${c.imageFile}`,
       isSeed: true,
@@ -86,6 +91,7 @@ export function buildProductSeedRows(storage: SeedStorageConfig) {
       category: 'gpu' as const,
       name: v.name,
       priceVnd: v.priceVnd,
+      stockQuantity: v.isLimitedEdition ? LIMITED_EDITION_GPU_STOCK : DEFAULT_PRODUCT_STOCK,
       imageUrl: buildSeedImageUrl(v.imageFile, storage),
       imageStoragePath: `${SEED_IMAGE_PREFIX}${v.imageFile}`,
       isSeed: true,

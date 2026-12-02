@@ -5,6 +5,10 @@ export interface ProductCard {
   category: Category;
   name: string;
   priceVnd: number;
+  stockQuantity: number;
+  stockStatus: 'in_stock' | 'out_of_stock';
+  ratingAvg: number | null;
+  ratingCount: number;
   imageUrl: string | null;
   vendor: ChipVendor;
   aibBrand: string | null;
@@ -62,7 +66,7 @@ export interface FeaturedProductsResponse {
 }
 
 export interface ProductDetail extends ProductCard {
-  stockStatus: 'in_stock';
+  stockStatus: 'in_stock' | 'out_of_stock';
   warrantyMonths: 36;
   packaging: 'full_box';
   score: Score;
@@ -99,7 +103,9 @@ export interface MusicPlaylistResponse {
 export type ProductCommentEligibility =
   | 'eligible'
   | 'login_required'
-  | 'not_purchased';
+  | 'not_purchased'
+  | 'already_reviewed'
+  | 'admin_reply_only';
 
 export interface ProductCommentItem {
   id: string;
@@ -108,6 +114,7 @@ export interface ProductCommentItem {
   authorName: string;
   authorAvatarUrl: string | null;
   isAdmin: boolean;
+  rating: number | null;
   content: string;
   createdAt: string;
   canDelete: boolean;
@@ -120,5 +127,8 @@ export interface ProductCommentThread extends ProductCommentItem {
 export interface ProductCommentsResponse {
   items: ProductCommentThread[];
   total: number;
+  averageRating: number | null;
+  ratingCount: number;
   eligibility: ProductCommentEligibility;
+  canReply: boolean;
 }

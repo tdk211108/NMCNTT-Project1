@@ -33,6 +33,7 @@ const cartItemInputSchema = z.object({
 
 export const cartQuoteRequestSchema = z.object({
   items: z.array(cartItemInputSchema).max(CART_MAX_ITEMS),
+  voucherId: z.uuid().nullable().optional(),
 });
 
 const withoutControlCharacters = (value: string) => !CONTROL_CHAR_REGEX.test(value);
@@ -80,6 +81,7 @@ export const checkoutRequestSchema = z.object({
   items: z.array(checkoutItemSchema).min(1).max(CART_MAX_ITEMS),
   customer: customerInputSchema,
   paymentMethod: paymentMethodSchema,
+  voucherId: z.uuid().nullable().optional(),
 });
 
 export const orderLookupSchema = z.object({
