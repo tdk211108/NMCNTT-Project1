@@ -16,9 +16,9 @@ export interface LuckyWheelResolution {
  * Resolves a discrete integer roll in `0..999` into a Lucky Wheel prize tier:
  * - `0`: 0.1% — Free RTX 5080 Hatsune Miku Edition (`100%` off that SKU)
  * - `1..50`: 5.0% — `15%` order discount
- * - `51..250`: 20.0% — `10%` order discount
- * - `251..400`: 15.0% — `5%` order discount
- * - `401..999`: 59.9% — No prize
+ * - `51..150`: 10.0% — `10%` order discount
+ * - `151..300`: 15.0% — `5%` order discount
+ * - `301..999`: 69.9% — No prize
  */
 export function resolveLuckyWheelRoll(roll: number): LuckyWheelResolution {
   if (roll === 0) {
@@ -37,7 +37,7 @@ export function resolveLuckyWheelRoll(roll: number): LuckyWheelResolution {
       targetProductId: null,
     };
   }
-  if (roll >= 51 && roll <= 250) {
+  if (roll >= 51 && roll <= 150) {
     return {
       outcome: 'discount_10',
       kind: 'order_percent',
@@ -45,7 +45,7 @@ export function resolveLuckyWheelRoll(roll: number): LuckyWheelResolution {
       targetProductId: null,
     };
   }
-  if (roll >= 251 && roll <= 400) {
+  if (roll >= 151 && roll <= 300) {
     return {
       outcome: 'discount_5',
       kind: 'order_percent',

@@ -34,14 +34,14 @@ export const LUCKY_WHEEL_SEGMENTS: readonly WheelSegmentConfig[] = [
   {
     outcome: 'none',
     label: VI_MESSAGES.voucher.wheelSegments.none,
-    rateLabel: '59,9%',
+    rateLabel: '69,9%',
     fill: '#1E222B',
     textFill: '#CBD5E1',
   },
   {
     outcome: 'discount_10',
     label: VI_MESSAGES.voucher.wheelSegments.discount_10,
-    rateLabel: '20%',
+    rateLabel: '10%',
     fill: '#F59E0B',
     textFill: '#111827',
   },

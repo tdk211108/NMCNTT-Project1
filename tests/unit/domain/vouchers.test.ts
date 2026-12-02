@@ -26,7 +26,7 @@ describe('domain/vouchers', () => {
       });
     }
 
-    for (const roll of [51, 250]) {
+    for (const roll of [51, 100, 150]) {
       expect(resolveLuckyWheelRoll(roll)).toEqual({
         outcome: 'discount_10',
         kind: 'order_percent',
@@ -35,7 +35,7 @@ describe('domain/vouchers', () => {
       });
     }
 
-    for (const roll of [251, 400]) {
+    for (const roll of [151, 225, 300]) {
       expect(resolveLuckyWheelRoll(roll)).toEqual({
         outcome: 'discount_5',
         kind: 'order_percent',
@@ -44,7 +44,7 @@ describe('domain/vouchers', () => {
       });
     }
 
-    for (const roll of [-1, 401, 999]) {
+    for (const roll of [-1, 301, 650, 999]) {
       expect(resolveLuckyWheelRoll(roll)).toEqual({
         outcome: 'none',
         kind: null,
@@ -52,6 +52,24 @@ describe('domain/vouchers', () => {
         targetProductId: null,
       });
     }
+
+    const counts: Record<string, number> = {
+      hatsune_miku_5080: 0,
+      discount_15: 0,
+      discount_10: 0,
+      discount_5: 0,
+      none: 0,
+    };
+    for (let roll = 0; roll < 1000; roll += 1) {
+      counts[resolveLuckyWheelRoll(roll).outcome] += 1;
+    }
+    expect(counts).toEqual({
+      hatsune_miku_5080: 1,
+      discount_15: 50,
+      discount_10: 100,
+      discount_5: 150,
+      none: 699,
+    });
   });
 
   it('calculates order_percent and free_product voucher discounts', () => {

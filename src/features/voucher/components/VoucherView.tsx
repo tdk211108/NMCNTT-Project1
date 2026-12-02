@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Gift, History, Sparkles, Ticket } from 'lucide-react';
 import { AnimatedCopyButton } from '@/components/ui/AnimatedCopyButton';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
@@ -8,6 +9,7 @@ import { Badge, Card } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { ResponsiveTableWrapper } from '@/components/ui/Table';
 import { formatDateTimeVi } from '@/lib/format';
+import { HATSUNE_MIKU_GPU_PRODUCT_ID } from '@/shared/constants';
 import { VI_MESSAGES } from '@/shared/messages/vi';
 import { TEST_IDS } from '@/shared/testids';
 import type { UserVoucherItem, WheelOutcome } from '@/shared/types';
@@ -19,9 +21,9 @@ export type VoucherViewProps = ReturnType<typeof useVoucherController>;
 const PRIZE_TABLE_ROWS: readonly { outcome: WheelOutcome; rate: string }[] = [
   { outcome: 'hatsune_miku_5080', rate: '0,1%' },
   { outcome: 'discount_15', rate: '5%' },
-  { outcome: 'discount_10', rate: '20%' },
+  { outcome: 'discount_10', rate: '10%' },
   { outcome: 'discount_5', rate: '15%' },
-  { outcome: 'none', rate: '59,9%' },
+  { outcome: 'none', rate: '69,9%' },
 ];
 
 function VoucherWalletCard({
@@ -60,7 +62,19 @@ function VoucherWalletCard({
           </span>
         </div>
 
-        <h3 className="font-display text-base font-bold text-ink">{voucher.title}</h3>
+        <h3 className="font-display text-base font-bold text-ink">
+          {isMikuPrize ? (
+            <Link
+              href={`/products/${voucher.targetProductId ?? HATSUNE_MIKU_GPU_PRODUCT_ID}`}
+              data-testid={TEST_IDS.voucher.walletMikuProductLink(voucher.code)}
+              className="underline decoration-border-strong underline-offset-4 transition-colors hover:text-accent-ink hover:decoration-accent-ink"
+            >
+              {voucher.title}
+            </Link>
+          ) : (
+            voucher.title
+          )}
+        </h3>
 
         <div className="flex items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-2.5 py-1.5">
           <span className="truncate font-mono text-xs font-bold tracking-wider text-ink">
@@ -228,7 +242,17 @@ export function VoucherView({ state, actions }: VoucherViewProps) {
                                   className="inline-block h-3 w-3 shrink-0 rounded-full border border-border-strong"
                                   style={{ backgroundColor: segmentMeta?.fill ?? '#334155' }}
                                 />
-                                <span>{VI_MESSAGES.voucher.prizes[row.outcome]}</span>
+                                {row.outcome === 'hatsune_miku_5080' ? (
+                                  <Link
+                                    href={`/products/${HATSUNE_MIKU_GPU_PRODUCT_ID}`}
+                                    data-testid={TEST_IDS.voucher.mikuProductLink}
+                                    className="font-medium text-ink underline decoration-border-strong underline-offset-4 transition-colors hover:text-accent-ink hover:decoration-accent-ink"
+                                  >
+                                    {VI_MESSAGES.voucher.prizes[row.outcome]}
+                                  </Link>
+                                ) : (
+                                  <span>{VI_MESSAGES.voucher.prizes[row.outcome]}</span>
+                                )}
                               </div>
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-accent-ink">
